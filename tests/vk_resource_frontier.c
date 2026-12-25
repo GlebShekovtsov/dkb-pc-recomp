@@ -232,6 +232,7 @@ static void pinned_reader(void) { (void)pinned_batch; }   // vk_upload_flush rea
 #undef cmd_pool
 
 static void own_remove(Tex *e) { check(!e->listed, "fixture has no GPU writeback-list entry"); }
+static void eye_forget(Tex *e) { (void)e; }   // stereoscopic 3D is off (vk_stereo.h): no image exists per eye
 static void tex_gen_bump(uint64_t addr) { (void)addr; }
 void vk_exec_bc_gone(VkImage image) { (void)image; }
 @VIEW_FUNCTION@

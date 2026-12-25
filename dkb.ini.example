@@ -334,6 +334,26 @@
 # window is no longer stretched as it used to be; stretch fills the window. Changes while the game runs take effect at
 # once.
 # aspect = fit
+# Stereoscopic 3D (Bananza): the game is drawn from two cameras, one for each eye. off (the default), sbs and ou (the two
+# pictures side by side or one over the other, squeezed into a frame of the normal shape, what most 3D TVs, projectors
+# and viewers take), sbs_full and ou_full (the same with each picture in its own shape), or leiasr (a glasses-free
+# LeiaSR display, such as Acer SpatialLabs or Samsung Odyssey 3D, with its maker's software installed; an ordinary screen
+# shows both eyes mixed or stays flat). It takes about twice the GPU time. Frame generation and the CRT filter do nothing
+# in 3D, and leiasr shows an SDR picture. These six change at once while the game runs.
+# stereo = off
+# How far apart the two cameras are, 0 (flat) to 300. Above 100 is a very strong effect, with more ghosting.
+# stereo_depth = 50
+# The most the two pictures may lie apart, 0 to 300: 2.5 % of the picture's width at 50, and it grows with stereo_depth.
+# Above 50 it also deepens every scene by as much: 100 is twice the depth of 50, 300 six times.
+# Lower it against ghosting (one eye seeing some of the other eye's picture): a ghost lies as far from its edge as the
+# pictures are apart there.
+# stereo_limit = 50
+# 1 (the default) keeps the subject of each shot at the screen: the convergence follows the depth of the scene and starts
+# anew at camera cuts and cutscenes. 0 keeps the distance of stereo_convergence, 0 (near) to 100 (far).
+# stereo_auto = 1
+# stereo_convergence = 50
+# 1 exchanges the left and right pictures.
+# stereo_swap = 0
 # Field of view, in percent of the game's own: 70 to 140, 100 (the default) leaves the camera as it is. Higher shows
 # more of the world around the character. Bananza (1.0.0 and 3.2.0) and TotK 1.4.3. Changes while the game runs take
 # effect at once.

@@ -76,6 +76,11 @@ extern "C" int menu_window_msg(HWND h, UINT m, WPARAM w, LPARAM l, LRESULT *res)
         menu_event_mouse_button(b, down);
         return 0;
     }
+    case WM_SETCURSOR:
+        if (LOWORD(l) != HTCLIENT || !menu_soft_cursor()) return 0;
+        SetCursor(NULL);
+        *res = TRUE;
+        return 1;
     case WM_MOUSEWHEEL:
         if (menu_is_open()) menu_event_wheel(0, (float)GET_WHEEL_DELTA_WPARAM(w) / WHEEL_DELTA);
         return 0;

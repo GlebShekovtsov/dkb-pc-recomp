@@ -101,7 +101,7 @@ class Static(unittest.TestCase):
         used = set()
         for f in (ROOT/'runtime/ui').glob('*.cpp'):
             used |= set(re.findall(r'"DKB_([A-Z0-9_]+)"', f.read_text(encoding='utf-8')))
-        used -= {'SAVE', 'MENU_TEST', 'MENU_TEST_DIR', 'MENU_TEST_SET'}   # test hooks, not rows
+        used -= {'SAVE', 'MENU_TEST', 'MENU_TEST_DIR', 'MENU_TEST_SET', 'ROW'}   # test hooks, not rows
         rows = {m[0] for m in METAS}
         # BIND_* rows are the remapping page's, edited through binds_page.cpp, not metas[]
         self.assertEqual(sorted(k for k in used if k not in rows and not k.startswith('BIND_')), [])

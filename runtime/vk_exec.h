@@ -335,6 +335,7 @@ int vk_exec_oq_idle(void);   // no draw is being counted: a helper part records 
 VkImageView vk_exec_draw_storage_standin(int di, VkFormat fmt, int create);
 // Forgets every shortcut that assumes the VkExec the translator saw last: the replay goes on from another one (the
 // helper's state at a join, the replay thread's at a launch), in ex's draw context. Includes vk_exec_draw_new_cb.
+void vk_exec_draw_second_walk(struct VkExec *ex);   // stereoscopic 3D: the submission is walked again from its start
 void vk_exec_draw_rebase(VkExec *ex);
 // The replay thread's draw context, which VkExec.draw of its state points at.
 struct DrawCtx *vk_exec_draw_main(void);

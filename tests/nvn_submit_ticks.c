@@ -142,6 +142,10 @@ int vk_spec_on(void) { return 0; }
 int vk_mem_shadow_on(void) { return 0; }
 static void par_close(VkExec *ex) { (void)ex; }
 static void par_log(void) {}
+// Stereoscopic 3D is off (vk_stereo.h): one walk of each submission. A checkout from before it uses none of these.
+int vk_stereo_begin(VkExec *ex) { (void)ex; return 0; }
+static int stereo_second(VkExec *ex,const VkExec *start) { (void)ex;(void)start;abort(); }
+void vk_stereo_end(VkExec *ex) { (void)ex;abort(); }
 @RECORD@
 static void complete_one(void) {
     if (consumed==jobs) abort();unsigned i=consumed++;

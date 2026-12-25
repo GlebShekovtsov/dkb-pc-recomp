@@ -7,6 +7,8 @@
 #include "ui/menu.h"
 #include "vk.h"
 #include "vk_dlssg.h"
+#include "vk_leia.h"
+#include "vk_stereo_out.h"
 #include "platform/platform.h"
 #include "vk_present_recovery_stubs.h"
 #include "vk_present.c"

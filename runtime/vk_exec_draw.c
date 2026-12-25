@@ -42,6 +42,7 @@
 #include "vk_exec_draw_helper.h"
 #include "vk_objmv.h"
 #include "vk_spec.h"
+#include "vk_stereo.h"
 #include "platform/platform.h"
 #ifndef VK_EXEC_DRAW_HELPER
 #include "indirect_reset_spv.h"
@@ -518,6 +519,17 @@ typedef struct DrawCtx {
         struct GsFixed *fixed;
         struct GsCap *cap;
     } gsfb;
+    // Stereoscopic 3D (vk_stereo.h), the descriptor build in progress: cam, it binds a block with the scene's camera;
+    // tex, a texture it samples exists per eye (kept with the descriptors tex_repeat reuses); marked: the pass whose
+    // targets are marked already; img: the storage images a dispatch binds. b: the camera blocks this thread took last.
+    struct {
+        uint8_t cam, tex, nimg;
+        uint32_t marked;
+        const VkTexImage *img[8];
+        struct { uint64_t addr, cam; uint32_t size; int eye; uint64_t fence; int have; VkDescriptorBufferInfo bi; } b[8];
+        uint32_t next;
+        struct { uint64_t grid, lists, fence; int eye, have; VkDescriptorBufferInfo bi[2]; } lights;   // eye_lights
+    } ST;
     int twin_dispatch;                   // op_dispatch*: the resources being bound are a dispatch's (helpers bind only
                                          // draws, which take no twin)
     // bind_resources: the descriptor writes, packed descriptors, texel buffer views and pending texture bindings of
@@ -2461,6 +2473,119 @@ static int shadow_ubo_scale_c3(VkExec *ex, const p_bind_buf *b, uint32_t sz, uin
     return 1;
 }
 
+// The bytes of a uniform block as the draw reads them at this place of the walk, into out: the snapshot's copy, an inline
+// update's, or guest memory.
+static int block_bytes(const VkExec *ex, uint64_t addr, uint32_t size, void *out) {
+    const void *snap = vk_usnap_bytes(addr, size);
+    if (snap) return memcpy(out, snap, size), 1;
+    if (upd_read(ex, addr, out, size)) return 2;
+    VkMemSpan sp;
+    if (!vk_mem_resolve(addr, size, &sp) || nvn_gpu_only(addr)) return 0;
+    return memcpy(out, (const void *)(uintptr_t)addr, size), 3;
+}
+
+// Stereoscopic 3D: the eye's copy of the camera block b, bound in bank `bank` of stage st (stereo.h). 0 when it holds
+// no scene camera.
+static int eye_block(VkExec *ex, int st, int bank, const p_bind_buf *b, VkDescriptorBufferInfo *out) {
+    DrawCtx *const dc = DC_OF(ex);
+    int kind = stereo_block_size_kind(bank, b->size);
+    if (!kind || !b->addr) return 0;
+    uint32_t size = (uint32_t)b->size;
+    const p_bind_buf *c = NULL;
+    if (kind == STEREO_BLK_DECAL) {   // its matrix has the view of the draw's camera folded in
+        c = &ex->ubo[st][0];
+        if (c->size != 0x980 || !c->addr) c = &ex->ubo[NVN_STAGE_VS][0];
+        if (c->size != 0x980 || !c->addr) return 0;
+    }
+    uint64_t cam = c ? c->addr : 0;
+    int have = 0;
+    for (int i = 0; i < 8; i++) {
+        typeof(dc->ST.b[0]) *m = &dc->ST.b[i];
+        if (m->addr != b->addr || m->cam != cam || m->size != size || m->eye != vk_eye || m->fence != ex->fence) continue;
+        if (m->have) *out = m->bi;
+        return m->have;
+    }
+    // An address an inline update wrote holds another block at another place of the walk: never kept.
+    union { float f[0x980 / 4]; uint8_t b[0x980]; } blk, cb;
+    have = vk_stereo_block_find(b->addr, size, cam, out);
+    int from = 0, keep = have == 0;
+    if (!have) {
+        from = block_bytes(ex, b->addr, size, blk.b);
+        int from2 = c && from ? block_bytes(ex, c->addr, 0x980, cb.b) : 1;
+        keep = from != 2 && from2 != 2;
+        if (!from || !from2 || !stereo_block_is_camera(kind, blk.f, c ? cb.f : NULL)) {
+            have = 2;
+        } else {
+            stereo_note_camera(kind, blk.f);
+            stereo_block_patch(kind, blk.f, c ? cb.f : NULL, vk_eye);
+            VkBuffer sb;
+            VkDeviceSize so;
+            memcpy(scratch(ex, size, &sb, &so), blk.b, size);
+            *out = (VkDescriptorBufferInfo){sb, so, size};
+            have = 1;
+        }
+        if (keep) vk_stereo_block_put(b->addr, size, cam, have == 1 ? out : NULL);
+        else dc->RS.volatile_ = 1;
+    } else {
+        keep = 1;
+    }
+    if (keep) {
+        typeof(dc->ST.b[0]) *m = &dc->ST.b[dc->ST.next++ % 8];
+        m->addr = b->addr, m->cam = cam, m->size = size, m->eye = vk_eye, m->fence = ex->fence, m->have = have == 1;
+        if (have == 1) m->bi = *out;
+    }
+    return have == 1;
+}
+
+// Stereoscopic 3D: the eye's copy of the scene's light grid (stereo.h), its block (lists 0) or its lists (1). 0 for a draw
+// without the grid or with another camera than the scene's, and when the game's own buffers serve.
+DRAW_SHARED PlatMutex lights_lock DRAW_SHARED_INIT(PLAT_MUTEX_INIT);
+static int eye_lights(VkExec *ex, int st, int lists, VkDescriptorBufferInfo *out) {
+    DrawCtx *const dc = DC_OF(ex);
+    const p_bind_buf *g = &ex->ubo[st][7 - 3], *c = &ex->ubo[st][0], *l = NULL;
+    if (g->size != STEREO_LIGHTS || !g->addr) return 0;
+    if (c->size != 0x980 || !c->addr) c = &ex->ubo[NVN_STAGE_VS][0];
+    VkDescriptorBufferInfo cam;
+    if (!eye_block(ex, st, 3, c, &cam)) return 0;
+    for (int i = 0; !l && i < 16; i++)
+        if (ex->ssbo[st][i].size == STEREO_LIGHT_LISTS) l = &ex->ssbo[st][i];
+    uint64_t low = vk_caps.sbuf_align > 16 ? vk_caps.sbuf_align - 1 : 15;
+    if (!l || !l->addr || (l->addr & low)) return 0;
+    typeof(dc->ST.lights) *m = &dc->ST.lights;
+    if (m->grid != g->addr || m->lists != l->addr || m->eye != vk_eye || m->fence != ex->fence) {
+        VkDescriptorBufferInfo bi[2] = {0};
+        int keep = 1;
+        plat_mutex_lock(&lights_lock);   // the recording threads get here together: one makes it for all
+        int have = vk_stereo_block_find(g->addr, STEREO_LIGHTS, l->addr, &bi[0]);
+        if (have == 1) have = vk_stereo_block_find(l->addr, STEREO_LIGHT_LISTS, g->addr, &bi[1]);
+        if (!have) {
+            union { uint32_t u[STEREO_LIGHTS / 4]; uint8_t b[STEREO_LIGHTS]; } blk;
+            VkMemSpan sp;
+            uint32_t bytes = 0;
+            int from = block_bytes(ex, g->addr, STEREO_LIGHTS, blk.b);
+            keep = from != 2;
+            if (from && vk_mem_resolve(l->addr, STEREO_LIGHT_LISTS, &sp) && !nvn_gpu_only(l->addr))
+                bytes = stereo_light_bytes(blk.u);
+            have = bytes ? 1 : 2;
+            if (bytes) {
+                uint8_t *to = scratch(ex, bytes, &bi[1].buffer, &bi[1].offset);
+                stereo_light_grid_kept(blk.u, (const uint8_t *)(uintptr_t)l->addr, to, bytes, vk_eye);
+                memcpy(scratch(ex, STEREO_LIGHTS, &bi[0].buffer, &bi[0].offset), blk.b, STEREO_LIGHTS);
+                bi[0].range = STEREO_LIGHTS, bi[1].range = bytes;
+            }
+            if (keep) {
+                vk_stereo_block_put(l->addr, STEREO_LIGHT_LISTS, g->addr, have == 1 ? &bi[1] : NULL);
+                vk_stereo_block_put(g->addr, STEREO_LIGHTS, l->addr, have == 1 ? &bi[0] : NULL);
+            }
+        }
+        plat_mutex_unlock(&lights_lock);
+        *m = (typeof(*m)){g->addr, l->addr, keep ? ex->fence : 0, vk_eye, have == 1, {bi[0], bi[1]}};
+        if (!keep) dc->RS.volatile_ = 1;
+    }
+    if (m->have) *out = m->bi[lists];
+    return m->have;
+}
+
 static VkDescriptorBufferInfo ubo_info(VkExec *ex, int st, int slot) {
     DrawCtx *const dc = DC_OF(ex);
     if (!__atomic_load_n(&LIM.ubo_max, __ATOMIC_ACQUIRE)) limits_init();
@@ -2538,6 +2663,11 @@ static VkDescriptorBufferInfo ubo_info(VkExec *ex, int st, int slot) {
                     if (shadow_ubo_scale_c3(ex, b, sz, 0x80, 3, sx, sy, &bi)) return bi;
                 }
             }
+        }
+        if (VK_EYE_ANY && (slot == 7 ? eye_lights(ex, st, 0, &bi) : eye_block(ex, st, slot, b, &bi))) {
+            dc->ST.cam = 1;
+            count_use(dc, VK_MCLS_SCRATCH, VK_MUSE_UBO, bi.range);
+            return bi;
         }
         if (b->size && vk_usnap_find(b->addr, b->size < max ? b->size : max, align, &bi)) {   // as of the submit call
             count_use(dc, VK_MCLS_SCRATCH, VK_MUSE_UBO, bi.range);
@@ -2696,6 +2826,8 @@ static VkDescriptorBufferInfo ssbo_info(VkExec *ex, int st, const GfxShaderRes *
         // vk_caps.c: shaders translated for sbuf_align address the buffer from its address rounded down to it.
         uint64_t lead = vk_caps.sbuf_align ? b->addr & (vk_caps.sbuf_align - 1) : 0;
         int how = !written ? 0 : st == NVN_STAGE_GS && !gs_storage_writeback() ? 2 : 1;
+        if (VK_EYE_ANY && ubo && !written && !lead && eye_block(ex, st, slot + 3, b, &bi)) return dc->ST.cam = 1, bi;
+        if (VK_EYE_ANY && !ubo && !written && b->size == STEREO_LIGHT_LISTS && eye_lights(ex, st, 1, &bi)) return bi;
         // Unsized storage bindings (size 0: NVN 2 raw root pointers, UBO pointers, or zero-sized c0 slots) cap the
         // bound range itself at 8 MiB past b->addr (matching Eglantine video_core/buffer_cache/buffer_cache.h
         // BufferCache::StorageBufferBinding), so the
@@ -3111,6 +3243,7 @@ static int tex_info_hit(VkExec *ex, const GfxShaderRes *r, uint64_t h, int separ
     *out = m->out;
     out->imageLayout = m->image && ex->nfbl && in_fbl(ex, m->image) ? VK_IMAGE_LAYOUT_ATTACHMENT_FEEDBACK_LOOP_OPTIMAL_EXT
                                                                       : VK_IMAGE_LAYOUT_GENERAL;
+    if (VK_EYE_LEFT && !dc->ST.tex) dc->ST.tex = (uint8_t)vk_stereo_has(m->image);
     return 1;
 }
 
@@ -3145,6 +3278,7 @@ static void tex_info_lookup(VkExec *ex, const GfxShaderRes *r, uint64_t h, int s
         *out = m->out;
         out->imageLayout = m->image && ex->nfbl && in_fbl(ex, m->image) ? VK_IMAGE_LAYOUT_ATTACHMENT_FEEDBACK_LOOP_OPTIMAL_EXT
                                                                           : VK_IMAGE_LAYOUT_GENERAL;
+        if (VK_EYE_LEFT && !dc->ST.tex) dc->ST.tex = (uint8_t)vk_stereo_has(m->image);
         if (td_on == 2) {
             if (!*locked) vk_texture_lock(), *locked = 1;
             VkDescriptorImageInfo full;
@@ -3205,6 +3339,10 @@ static void tex_info_full(VkExec *ex, const GfxShaderRes *r, uint64_t h, int sto
             *image = use_img->image;
         }
         if (img && storage) vk_texture_storage_bound_locked(img);
+        if (VK_EYE_LEFT && img) {
+            if (!storage) dc->ST.tex |= (uint8_t)vk_stereo_is(img);
+            else if (dc->ST.nimg < 8) dc->ST.img[dc->ST.nimg++] = img;
+        }
         if (use_img && !storage && ex->nfbl && in_fbl(ex, *image)) layout = VK_IMAGE_LAYOUT_ATTACHMENT_FEEDBACK_LOOP_OPTIMAL_EXT;
         if (!storage && !separate) {
             // A depth texture sampled without a compare reads one texel on the Switch, whatever the sampler's filter:
@@ -4522,6 +4660,50 @@ static void gs_cap_set(GsCap *c, int kind, uint32_t s, const VkDescSlot *d, uint
     c->set[c->nset++] = (__typeof__(c->set[0])){kind, s, d0, bytes, w0, nw, set};
 }
 
+// Stereoscopic 3D, the left walk: a draw with the scene's camera, or one that samples an image that exists per eye,
+// makes the targets of its pass exist per eye; a dispatch does so with the images it writes.
+static void eye_mark(VkExec *ex) {
+    DrawCtx *const dc = DC_OF(ex);
+    if (!(dc->ST.cam | dc->ST.tex)) return;
+    uint32_t key = ex->pass_serial << 1 | (dc->ST.cam && ex->pipe.ds.dw);   // the depth target is noted at a draw that writes it
+    if (dc->ST.marked == key) return;
+    dc->ST.marked = key;
+    vk_stereo_mark_targets(ex, dc->ST.cam);
+}
+
+static void eye_mark_images(DrawCtx *dc) {
+    if (dc->ST.cam || dc->ST.nimg) vk_stereo_touch();
+    for (int i = 0; i < dc->ST.nimg; i++) vk_stereo_mark(dc->ST.img[i]);
+}
+
+// The right walk records a dispatch again only when it depends on the eye: it writes an image that exists per eye, or
+// it reads the scene's camera (the light clusters, whose storage buffer the second eye's draws then read). Particle
+// simulation, culling and the like are done for both eyes by the left walk.
+static int eye_dispatch(VkExec *ex, const VkPipeInfo *info) {
+    for (uint32_t i = 0; i < info->n_bindings; i++) {
+        const VkPipeBinding *b = &info->bindings[i];
+        const GfxShaderRes *r = b->res;
+        uint32_t cnt = b->count ? b->count : 1;
+        if (b->kind == GFX_RES_IMG) {
+            for (uint32_t k = 0; k < cnt; k++) {
+                int slot = r->slot + (int)k;
+                uint64_t h = slot >= 0 && slot < 32 ? ex->img[NVN_STAGE_CS][slot] : 0;
+                view_t v;
+                int hv;
+                if (h && vk_stereo_is(vk_texture_by_id(&ex->tex_pool, NVN_HANDLE_TEX(h), &v, &hv))) return 1;
+            }
+        } else if (b->kind == GFX_RES_UBO || b->kind == GFX_RES_SSBO) {
+            for (uint32_t k = 0; k < cnt; k++) {
+                int ubo = 1, slot = b->kind == GFX_RES_UBO ? r->slot + (int)k - 3
+                                    : (r->flags & GFX_RES_SSBO_GUARDED) ? -1 : ssbo_slot(r, NVN_STAGE_CS, &ubo);
+                VkDescriptorBufferInfo bi;
+                if (ubo && slot >= 0 && slot < 18 && eye_block(ex, NVN_STAGE_CS, slot + 3, &ex->ubo[NVN_STAGE_CS][slot], &bi)) return 1;
+            }
+        }
+    }
+    return 0;
+}
+
 static void bind_resources(VkExec *ex, const VkPipeInfo *info) {
     DrawCtx *const dc = DC_OF(ex);
     VkWriteDescriptorSet *const w = dc->bind_w;
@@ -4536,6 +4718,7 @@ static void bind_resources(VkExec *ex, const VkPipeInfo *info) {
         same = bind_sig(ex, info);
         DP_MARK(DP_SIG);
         if (same && was_valid && skip == 1) {
+            if (VK_EYE_LEFT) eye_mark(ex);   // what it binds is the last build's
             for (int i = 0; i < dc->RS.ncnt; i++) vk_mem_count(dc->RS.cnt[i].cls, dc->RS.cnt[i].use, dc->RS.cnt[i].bytes);
             dc->BS.bind_skip++;
             ex->recorded++;
@@ -4547,6 +4730,7 @@ static void bind_resources(VkExec *ex, const VkPipeInfo *info) {
         if (skip == 2) memcpy(dc->RS.pcnt, dc->RS.cnt, sizeof dc->RS.cnt), dc->RS.pncnt = dc->RS.ncnt;
         dc->RS.rec = 1, dc->RS.ncnt = 0, dc->RS.cnt_over = 0, dc->RS.volatile_ = 0, dc->RS.cmds = 0;
     }
+    dc->ST.cam = 0, dc->ST.nimg = 0;
     int fast = draw_fast_on();
     const RsList *rl = fast ? rs_list(ex, info) : NULL;
     uint32_t n_sets, lo[2], hi[2], d0[2] = {0, 0};
@@ -4643,6 +4827,9 @@ static void bind_resources(VkExec *ex, const VkPipeInfo *info) {
         DP_MARK(DP_TEX);
     } else if (!ntp || !gfx) {
         dc->TR.info = NULL;   // this build writes bind_d without texture lookups: nothing in it is the last build's any more
+        dc->ST.tex = 0;
+    } else {
+        dc->ST.tex = 0;
     }
     if (ntp) {
         // tex_info looks up with the texture lock held: once for the draw's texture bindings. A slice of a parallel pass
@@ -4668,6 +4855,10 @@ static void bind_resources(VkExec *ex, const VkPipeInfo *info) {
         DP_MARK(DP_TEX);
     }
     tex_locked = 0;
+    if (VK_EYE_LEFT) {
+        if (gfx) eye_mark(ex);
+        else if (dc->ST.cam || dc->ST.tex) eye_mark_images(dc);
+    }
     if (dc->DIG.on) dig_desc(dc, info, d);
     // Set 1's first descriptor is noted when the loop reaches its first binding. A set 1 without bindings (a fragment
     // stage with no resources) starts at the end instead, so set 0's byte count (d0[1] - d0[0]) covers its descriptors.
@@ -5762,6 +5953,8 @@ static int indirect_reset_draw(VkExec *ex, const p_draw *d) {
     if (stage_origin(dc, ex->prog, NVN_STAGE_VS) != 0xe78abde51f2d6bfaull ||
         stage_origin(dc, ex->prog, NVN_STAGE_FS) != 0x57b0d7b4959f03c0ull) return 0;
     const p_bind_buf *list = &ex->ssbo[NVN_STAGE_VS][0];
+    // Stereoscopic 3D: the second eye's draws use the arguments the left walk's culling filled in, which is not done again.
+    if (VK_EYE_RIGHT) return 1;
     // c0_table encodes the binding's size as u32 at +0x118; use the same extent, including its zero rejection.
     if (!vk_exec_reset_indirect(ex, list->addr, (uint32_t)list->size, d->first, d->count)) {
         warn_once(W_RESET, "the matched indirect reset has an unsupported list or record: using its shader");
@@ -6988,6 +7181,7 @@ static void op_dispatch(VkExec *ex, const p_dispatch *d) {
     const VkPipeInfo *info = NULL;
     VkPipeline p = vk_pipeline_compute(cs, &info);
     if (!p || !info) return warn_once(W_PIPELINE, "a compute pipeline could not be created: dispatches with it are skipped");
+    if (VK_EYE_RIGHT && !eye_dispatch(ex, info)) return;
     // DKB_FENCE_EARLY (vk_exec.c): the game's upscaler, about to be replaced by a temporal upscaler, ends the first half of
     // a split submission. Nothing of it is recorded here: the walk stops before this op and the second half replays it.
     if (!OFF_MAIN(dc) && vk_exec_fe_wanted() && vk_temporal_wanted() && game_upscaler(ex, cs, info, d) && vk_exec_fe_request())
@@ -7052,6 +7246,7 @@ static void op_dispatch_ind(VkExec *ex, const p_dispatch_ind *d) {
     const VkPipeInfo *info = NULL;
     VkPipeline p = vk_pipeline_compute(cs, &info);
     if (!p || !info) return warn_once(W_PIPELINE, "a compute pipeline could not be created: dispatches with it are skipped");
+    if (VK_EYE_RIGHT && !eye_dispatch(ex, info)) return;
     vk_exec_barrier_cs(ex);   // its arguments may come from the dispatch before (DRAW_INDIRECT in the compute barrier)
     VK_MEM_USE(ip);
     if (!ip.buffer)   // a staged pool left unbacked (vk.h VK_MEM_USE)
@@ -7099,7 +7294,7 @@ static void op_update_ub(VkExec *ex, const p_update_ub *u) {
     vk_fe_ub_skip = fe_ub;
     vk_mem_gpu_wrote(&sp, u->size);
     vk_fe_ub_skip = 0;
-    vk_usnap_drop(u->dst, u->size);
+    vk_usnap_drop_update(u->dst, u->size);
     ex->recorded++;
     vk_mem_count(sp.cls, VK_MUSE_GPU_WRITE, u->size);
     // DKB_FENCE_EARLY: in the tail, the guest's copy gets the bytes at the first half's value (vk_fe_ub_note), not
@@ -7581,6 +7776,16 @@ void vk_exec_draw_rebase(VkExec *ex) {
     dc->fb_memo[0].sh = dc->fb_memo[1].sh = dc->fb_memo[2].sh = NULL;
     vk_exec_draw_new_cb(ex);
 }
+
+#ifndef VK_EXEC_DRAW_HELPER
+void vk_exec_draw_second_walk(VkExec *ex) {
+    DrawCtx *const dc = DC_OF(ex);
+    vk_exec_draw_rebase(ex);
+    dc->RS.hn = 0, dc->RS.info = NULL;
+    dc->UPD.n = 0;   // the inline updates come again
+    dc->c0_lay = NULL;
+}
+#endif
 
 // ---- draw contexts (the helper threads, vk_spec.h)
 // The draw path keeps the state a draw changes (its bindings, memos and caches, the command buffer's resources and the

@@ -23,6 +23,7 @@
 #include "nvn_api.h"
 #include "platform/platform.h"
 #include "report.h"
+#include "stereo.h"
 
 #define SYM_INIT_START "_ZN2nn4init5StartEmmPFvvES2_S2_"
 // main: return addresses of nnMain's SetFocusHandlingMode call (1.1.1 and 1.2.1 from this port's analysis of main;
@@ -241,7 +242,8 @@ static uint8_t srgb_byte(float x) {
 // "hdr: metadata" line). An RGB10A2 picture without the game's HDR output has its codes taken as display values. A
 // test tool's picture, to compare runs with each other, not a colorimetric one. alpha: keep an 8-bit image's alpha
 // (--shot did), else every pixel is opaque.
-static int shot_pixels(const tex_t *t, uint32_t ow, uint32_t oh, uint8_t *out, int alpha) {
+// The picture goes to ow x oh pixels at the left of rows of pitch pixels; right: the right eye's (stereoscopic 3D).
+static int shot_pixels(const tex_t *t, uint32_t ow, uint32_t oh, uint32_t pitch, int right, uint8_t *out, int alpha) {
     int fmt = t->d.format;
     int bgra = fmt == NVN_FORMAT_BGRA8 || fmt == NVN_FORMAT_BGRA8_SRGB, rgb10 = fmt == NVN_FORMAT_RGB10A2;
     if (!bgra && !rgb10 && fmt != NVN_FORMAT_RGBA8 && fmt != NVN_FORMAT_RGBA8_SRGB) return 0;
@@ -252,7 +254,9 @@ static int shot_pixels(const tex_t *t, uint32_t ow, uint32_t oh, uint8_t *out, i
     memset(&view, 0, sizeof view);
     NVNcopyRegion r = {.width = (int)w, .height = (int)h, .depth = 1};
     if (gfx_replay_async()) gfx_backend()->finish();   // the presented frame may still be queued for the replay
+    stereo_read_right = right;
     gfx_backend()->read_texels(t, &view, &r, px, 4ull * w, 4ull * w * h);
+    stereo_read_right = 0;
     int pq = rgb10 && hdr_native_on() && gfx_window_hdr10();
     static float lut[1024];   // a 10-bit code to what is averaged: light in paper whites (pq), else code / 1023
     static int lut_pq = -1;
@@ -265,7 +269,7 @@ static int shot_pixels(const tex_t *t, uint32_t ow, uint32_t oh, uint8_t *out, i
             uint32_t x0 = x * w / ow, x1 = (x + 1) * w / ow, y0 = y * h / oh, y1 = (y + 1) * h / oh;
             if (x1 <= x0) x1 = x0 + 1;
             if (y1 <= y0) y1 = y0 + 1;
-            uint8_t *o = out + 4ull * (y * ow + x);
+            uint8_t *o = out + 4ull * (y * pitch + x);
             uint32_t k = 0;
             if (rgb10) {
                 float s[3] = {0, 0, 0};
@@ -303,7 +307,7 @@ static void save_shot(const tex_t *t, const char *path) {
     uint32_t w = t->d.width, h = t->d.height;
     uint8_t *px = malloc(4ull * w * h);
     if (!px) rt_fatal("boot: out of memory for the shot");
-    if (!shot_pixels(t, w, h, px, 1))
+    if (!shot_pixels(t, w, h, w, 0, px, 1))
         rt_fatal("boot: --shot supports 8-bit RGBA and BGRA and RGB10A2 targets, the presented texture has NVN format %#x",
                  t->d.format);
     rt_write_png(path, px, w, h);
@@ -312,7 +316,7 @@ static void save_shot(const tex_t *t, const char *path) {
 }
 
 // DKB_SHOTS=lo-hi:step [DKB_SHOTS_DIR=dir]: every step-th present in [lo, hi] saved as <dir>/f<n>.png (n the
-// present), box-filtered to 480x270; DKB_SHOTS=w<lo>-<hi>:<step> takes them by world-clock seconds instead, the first
+// present), box-filtered to 480x270 (with stereoscopic 3D both eyes' pictures side by side); DKB_SHOTS=w<lo>-<hi>:<step> takes them by world-clock seconds instead, the first
 // present at or after each step (full size with DKB_SHOTS_FULL=1), for finding short glitches. Pipeline builds stay asynchronous, so the
 // pictures show what a player sees. The presented formats shot_pixels converts are saved; another gets one line.
 // The PNG of a series shot is encoded and written by a thread of its own: at 2880x1620 the encode took about 100 ms
@@ -363,9 +367,10 @@ static void series_shot(const tex_t *t, uint64_t n) {
         return;
     }
     uint32_t ow = full ? t->d.width : 480, oh = full ? t->d.height : 270;
-    uint8_t *out = malloc(4ull * ow * oh);
+    uint32_t pw = stereo_on() ? 2 * ow : ow;
+    uint8_t *out = malloc(4ull * pw * oh);
     if (!out) rt_fatal("boot: out of memory for a DKB_SHOTS frame");
-    if (!shot_pixels(t, ow, oh, out, 0)) {   // a format shot_pixels does not convert: said once, no file
+    if (!shot_pixels(t, ow, oh, pw, 0, out, 0) || (pw != ow && !shot_pixels(t, ow, oh, pw, 1, out + 4ull * ow, 0))) {   // a format shot_pixels does not convert: said once, no file
         static int told;
         if (!told++)
             rt_log("boot: DKB_SHOTS: the presented texture has NVN format %#x, which the shots do not convert; none "
@@ -376,7 +381,7 @@ static void series_shot(const tex_t *t, uint64_t n) {
     ShotJob *j = malloc(sizeof *j);
     if (!j) rt_fatal("boot: out of memory for a DKB_SHOTS frame");
     snprintf(j->path, sizeof j->path, "%s/f%05llu.png", dir, (unsigned long long)n);
-    j->px = out, j->w = ow, j->h = oh;
+    j->px = out, j->w = pw, j->h = oh;
     if (plat_inc32(&shot_jobs) > SHOT_JOBS || !plat_thread_spawn(shot_thread, j, "shot writer", 0)) {
         plat_dec32(&shot_jobs);
         shot_write(j);

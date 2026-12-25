@@ -42,6 +42,7 @@ extern "C" {
 #include "perfmon.h"
 #include "platform/platform.h"
 #include "report.h"
+#include "stereo.h"
 #include "sysinfo.h"
 #include "ov.h"
 #include "ui/menu.h"
@@ -54,6 +55,7 @@ void vk_queue_unlock(void);
 int vk_antilag_available(void);   // vk_antilag.c: the device can run AMD Anti-Lag 2; its row is shown only then
 int vk_reflex_available(void);    // vk_reflex.c: the device can run NVIDIA Reflex; its row is shown only then
 int vk_reflex2_available(void);   // vk_reflex2.c: nvngx_latewarp.dll is present on an NVIDIA GPU; shown only then
+int vk_leia_installed(void);      // vk_leia.h: the software of a LeiaSR display is on this PC
 int vk_splash_up(void);           // vk_splash.c: the start-up screen is up
 void gfx_fit_rect(int cw, int ch, int dw, int dh, int out[4]);
 int res_sizes(unsigned out[2], unsigned scene[2]);
@@ -145,6 +147,10 @@ extern "C" void menu_event_mouse_button(int button, int down) { push({EV_BUTTON,
 extern "C" void menu_event_wheel(float dx, float dy) { push({EV_WHEEL, 0, 0, dx, dy}); }
 extern "C" void menu_event_focus(int focused) { push({EV_FOCUS, focused, 0, 0, 0}); }
 
+static float g_mouse_x = 1, g_mouse_y = 1;   // MenuTarget.mouse_x, mouse_y
+static std::atomic<int> g_soft_cursor;        // MenuTarget.stereo of the open menu's last frame
+extern "C" int menu_soft_cursor(void) { return g_soft_cursor.load(std::memory_order_relaxed) && menu_is_open(); }
+
 static void drain_events(ImGuiIO &io) {
     Ev q[EV_MAX];
     plat_mutex_lock(&ev_lock);
@@ -156,7 +162,7 @@ static void drain_events(ImGuiIO &io) {
         const Ev &e = q[i];
         switch (e.type) {
         case EV_KEY: io.AddKeyEvent((ImGuiKey)e.a, e.b != 0); break;
-        case EV_POS: io.AddMousePosEvent(e.x, e.y); break;
+        case EV_POS: io.AddMousePosEvent(e.x * g_mouse_x, e.y * g_mouse_y); break;
         case EV_BUTTON: io.AddMouseButtonEvent(e.a, e.b != 0); break;
         case EV_WHEEL: io.AddMouseWheelEvent(e.x, e.y); break;
         case EV_FOCUS: io.AddFocusEvent(e.a != 0); break;
@@ -221,6 +227,7 @@ static int g_ctx_ok;              // context made
 static std::atomic<int> g_failed; // set-up failed for good (the menu stays closed)
 static int g_failed_flag() { return g_failed.load(std::memory_order_relaxed); }
 static int g_vk_ok;               // back end initialised for g_vk_fmt
+static bool g_stereo;             // the overlay goes into both eyes' pictures
 static VkFormat g_vk_fmt;
 static float g_font_scale;        // the scale of the uploaded font atlas; 0 when none is uploaded
 static float g_style_scale;       // the scale the style was last sized for
@@ -347,7 +354,7 @@ static int vk_up(const MenuTarget *t) {
     ii.Queue = t->queue;
     ii.DescriptorPoolSize = 16;
     ii.MinImageCount = 2;
-    ii.ImageCount = 4;   // vertex buffers rotate per recorded frame: more than vk_present.c's 2 frames in flight
+    ii.ImageCount = 8;   // vertex buffers rotate per recorded overlay, two a frame with 3D: more than vk_present.c's 2 frames in flight
     ii.MSAASamples = VK_SAMPLE_COUNT_1_BIT;
     ii.UseDynamicRendering = true;
     g_vk_fmt = t->format;
@@ -469,7 +476,8 @@ extern "C" void menu_vk_release(void) {
 // working directory) as menu-test-<frame>-<page>.png; after the last tab the menu closes.
 // DKB_MENU_TEST_SET=<frame>:<key>=<value>[,<key>=<value>...][;<frame>:...]: cfg_set of each key (DKB_ prefix
 // optional) at that presented frame; changes live settings with no input, menu open or not. dkb.ini is written only by
-// the pseudo-key SAVE=1 (cfg_save, as a row change does; a failed write shows the menu's save note).
+// the pseudo-key SAVE=1 (cfg_save, as a row change does; a failed write shows the menu's save note). The pseudo-key
+// ROW=<key> puts the controller's cursor on that setting's row, scrolled into view.
 enum { TAB_DISPLAY, TAB_GRAPHICS, TAB_GAME, TAB_SOUND, TAB_CONTROLS, TAB_AMIIBO, TAB_MODS, TAB_MENU, TAB_ADVANCED, TAB_DEBUG, TAB_COUNT };
 enum { TEST_PAGE_FRAMES = 30, TEST_SETS = 16 };
 struct TestSet { uint64_t frame; char key[64], value[64]; };
@@ -523,6 +531,7 @@ static void test_apply_sets(uint64_t frame) {
         const TestSet &t = g_test.sets[g_test.next_set];
         rt_log("menu: test hook: frame %llu: %s=%s", (unsigned long long)frame, t.key, t.value);
         if (!strcmp(t.key, "DKB_SAVE")) rt_log("menu: test hook: cfg_save %s", cfg_save() ? "wrote" : "failed");
+        else if (!strcmp(t.key, "DKB_ROW")) opt_focus_key(t.value);
         else cfg_set(t.key, t.value);
     }
 }
@@ -964,6 +973,24 @@ static void rows_hdr(void) {
     opt_slider("DKB_HDR_UI_NITS", UI_MENU_HDR_UI, 80, 500, UI_MENU_HDR_UI_DESC, 5, "%.0f");
 }
 
+// Stereoscopic 3D (stereo.h), all of it live
+static void rows_stereo(void) {
+    static const UiTextId modes[] = {UI_MENU_OFF, UI_MENU_STEREO_SBS, UI_MENU_STEREO_SBS_FULL, UI_MENU_STEREO_OU,
+                                     UI_MENU_STEREO_OU_FULL, UI_MENU_STEREO_LEIA};
+    const int mode = stereo_setting();
+    const char *note = nullptr;
+    if (mode == STEREO_LEIA && !stereo_wanted())
+        note = menu_text(vk_leia_installed() ? UI_MENU_STEREO_LEIA_WAIT : UI_MENU_STEREO_LEIA_NONE);
+    opt_choice("DKB_STEREO", UI_MENU_STEREO, modes, 6, UI_MENU_STEREO_DESC, note);
+    if (mode == STEREO_OFF) return;
+    opt_slider("DKB_STEREO_DEPTH", UI_MENU_STEREO_DEPTH, 0, 300, UI_MENU_STEREO_DEPTH_DESC, 5, "%.0f %%");
+    opt_slider("DKB_STEREO_LIMIT", UI_MENU_STEREO_LIMIT, 0, 300, UI_MENU_STEREO_LIMIT_DESC, 5, "%.0f %%");
+    opt_toggle("DKB_STEREO_AUTO", UI_MENU_STEREO_AUTO, UI_MENU_STEREO_AUTO_DESC);
+    if (!cfg_bool("DKB_STEREO_AUTO"))
+        opt_slider("DKB_STEREO_CONVERGENCE", UI_MENU_STEREO_CONV, 0, 100, UI_MENU_STEREO_CONV_DESC, 1, "%.0f %%");
+    opt_toggle("DKB_STEREO_SWAP", UI_MENU_STEREO_SWAP, UI_MENU_STEREO_SWAP_DESC);
+}
+
 static void rows_display_output(void) {
     static const UiTextId aspect[] = {UI_MENU_ASPECT_FIT, UI_MENU_ASPECT_STRETCH};
     opt_choice("DKB_ASPECT", UI_MENU_ASPECT, aspect, 2, UI_MENU_ASPECT_DESC);
@@ -1029,6 +1056,7 @@ static void tab_display(float scale) {
         if (vk_reflex2_available()) opt_toggle("DKB_REFLEX2", UI_MENU_REFLEX2, UI_MENU_REFLEX2_DESC);   // vk_reflex2.c
         rows_frame_gen();
     }
+    if (!rt_game_version && settings_section(UI_MENU_STEREO_GROUP, "stereo")) rows_stereo();
     if (!rt_game_version && settings_section(UI_MENU_ULTRAWIDE, "ultrawide")) {
         row_dkb_ultrawide();
         row_dkb_hud_position();
@@ -2293,6 +2321,18 @@ static void hint_draw(float alpha, float scale) {
     dl->AddText(ImVec2(p.x + pad, p.y + pad), IM_COL32(255, 255, 255, (int)(235 * alpha)), text);
 }
 
+// The mouse pointer, an arrow, for the 3D layouts (MenuTarget.stereo). The font atlas has no pointers in it.
+static void pointer_draw(float scale) {
+    if (!ImGui::IsMousePosValid()) return;
+    static const ImVec2 k[] = {{0, 0}, {0, 17}, {4, 13.2f}, {6.6f, 19}, {9.4f, 17.8f}, {6.8f, 12.2f}, {12.2f, 12.2f}};
+    const ImVec2 m = ImGui::GetIO().MousePos;
+    ImVec2 p[7];
+    for (int i = 0; i < 7; i++) p[i] = ImVec2(m.x + k[i].x * 1.5f * scale, m.y + k[i].y * 1.5f * scale);
+    ImDrawList *dl = ImGui::GetForegroundDrawList();
+    dl->AddConcavePolyFilled(p, 7, IM_COL32(255, 255, 255, 255));
+    dl->AddPolyline(p, 7, IM_COL32(0, 0, 0, 255), ImDrawFlags_Closed, 1.5f * scale);
+}
+
 extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const char **shot) {
     *shot = NULL;
     if (!g_test.parsed) test_parse();
@@ -2319,7 +2359,8 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
     }
     uint64_t t0 = plat_now_ns();
     if (!g_ctx_ok) make_context();
-    float scale = menu_scale(t->height);
+    // In 3D the menu is laid out for one eye's part of the window, which can be narrower than it is high
+    float scale = menu_scale(t->stereo && t->width * 9 < t->height * 16 ? t->width * 9 / 16 : t->height);
     if (!vk_up(t) || (g_font_scale != scale && !fonts_up(scale))) {
         rt_log("menu: Dear ImGui %s back end set-up failed; the menu stays closed", t->instance ? "Vulkan" : "Metal");
         g_failed.store(1);
@@ -2350,6 +2391,9 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
         g_modal = false;
     }
     io.DisplaySize = ImVec2((float)t->width, (float)t->height);
+    g_mouse_x = t->mouse_x > 0 ? t->mouse_x : 1, g_mouse_y = t->mouse_y > 0 ? t->mouse_y : 1;
+    g_soft_cursor.store(t->stereo != 0, std::memory_order_relaxed);
+    g_stereo = t->stereo != 0;
     double dt = g_last_ns ? (t0 - g_last_ns) / 1e9 : 1 / 60.0;
     io.DeltaTime = (float)(dt < 1e-4 ? 1e-4 : dt > 0.1 ? 0.1 : dt);
     g_last_ns = t0;
@@ -2368,6 +2412,7 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
     ImGui::NewFrame();
     if (open) layout_menu(*t, scale, had_popup);
     perf_draw(t, scale);
+    if (open && g_stereo) pointer_draw(scale);
     if (hint > 0 && !g_open.load(std::memory_order_relaxed)) hint_draw(hint, scale);
     ImGui::Render();
     if (open) g_save_pending = opt_save_tick(0);
@@ -2425,6 +2470,16 @@ extern "C" void menu_overlay_drawn(uint64_t t0) {
 
 extern "C" void menu_overlay_draw(VkCommandBuffer cb) {
     uint64_t t0 = plat_now_ns();
-    ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), cb);
+    ImDrawData *d = ImGui::GetDrawData();
+    if (g_stereo) {   // the target is two pictures wide: the same overlay for each eye, at the screen's depth
+        const ImVec2 pos = d->DisplayPos, size = d->DisplaySize;
+        d->DisplaySize.x = 2 * size.x;
+        ImGui_ImplVulkan_RenderDrawData(d, cb);
+        d->DisplayPos.x = pos.x - size.x;
+        ImGui_ImplVulkan_RenderDrawData(d, cb);
+        d->DisplayPos = pos, d->DisplaySize = size;
+    } else {
+        ImGui_ImplVulkan_RenderDrawData(d, cb);
+    }
     menu_overlay_drawn(t0);
 }

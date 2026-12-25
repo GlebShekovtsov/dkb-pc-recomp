@@ -22,7 +22,7 @@
 // whatever their format.
 // DKB_DUMP_UBO=1: each listed pipeline also prints the first 16 vec4 of its user uniform blocks (c3 and up), read from
 // guest memory when the entry is listed. A block the submission rewrites with UpdateUniformBuffer shows its value from
-// before the submission (vk_exec_draw.c upd_note).
+// before the submission (vk_exec_draw.c upd_note). DKB_DUMP_UBO=2 also writes each block whole, ubo_<addr>_<size>.bin.
 // DKB_DUMP_SKIP_RUNS=1: a render pass with the same targets as the render pass before it is logged but not copied
 // (the terrain decals draw one pass each into the G-buffer and would use up both caps).
 #include <math.h>
@@ -638,6 +638,12 @@ static void describe_bindings(Str *b, const VkExec *ex, const VkPipeInfo *info) 
                 for (uint64_t k = 0; k < 16 && (k + 1) * 16 <= n; k++)
                     sp(b, "%s[%llu] %g %g %g %g", k % 4 ? " " : "\n      ", (unsigned long long)k, f[4 * k], f[4 * k + 1],
                        f[4 * k + 2], f[4 * k + 3]);
+                if (dump_ubo > 1 && n <= 0x10000) {   // DKB_DUMP_UBO=2: the whole block too, a file per address and size
+                    char up[600];
+                    snprintf(up, sizeof up, "%s/ubo_%llx_%llx.bin", dir, (unsigned long long)u->addr, (unsigned long long)n);
+                    FILE *uf = fopen(up, "wbx");
+                    if (uf) fwrite(f, 1, n, uf), fclose(uf);
+                }
             } else {
                 sp(b, " (not mapped)");
             }
@@ -955,7 +961,7 @@ void vk_dump_init(void) {
     const char *sr = cfg_get("DKB_DUMP_SKIP_RUNS");
     skip_runs = sr && *sr && *sr != '0';
     const char *du = cfg_get("DKB_DUMP_UBO");
-    dump_ubo = du && *du && *du != '0';
+    dump_ubo = du ? atoi(du) : 0;
     const char *wt = cfg_get("DKB_DUMP_TEX");
     for (char *q = (char *)wt; q && *q && nwant_tex < 16; q += *q == ',') {
         uint32_t *w = want_tex[nwant_tex++];

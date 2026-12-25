@@ -10,6 +10,7 @@
 // swapchain image. vk_hdr_ui_*: the in-game menu draws into an RGBA8 image and shaders/hdr_ui.frag blends it onto the
 // swapchain at hdr_ui_nits. The game is untouched and its window texture is 8-bit, so the lifted highlights are an
 // inverse tonemap of what the game already clipped, not the scene's real range.
+#include "stereo.h"
 #include "vk.h"
 
 #include <math.h>
@@ -64,7 +65,8 @@ float vk_hdr_peak_nits(void) { return nits().peak; }
 // With hdr = 1, the HDR10 format among the surface's (10-bit UNORM, ST 2084): 1 with *out set, else 0 and the
 // reason logged once.
 int vk_hdr_surface_format(const VkSurfaceFormatKHR *f, uint32_t n, VkSurfaceFormatKHR *out) {
-    if (!vk_hdr_wanted() || !vk_ctx()->has_swapchain_colorspace) return 0;
+    // A LeiaSR display's weave is 8-bit SDR and goes into the window untouched (vk_leia.c)
+    if (!vk_hdr_wanted() || !vk_ctx()->has_swapchain_colorspace || stereo_setting() == STEREO_LEIA) return 0;
     static int logged;
     if (!logged) {
         char b[1024];

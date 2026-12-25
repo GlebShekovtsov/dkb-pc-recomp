@@ -23,6 +23,7 @@ def source():
 #include "nvn_hmap.h"
 #include "vk_exec.h"
 #include "vk_spec.h"
+#include "vk_stereo.h"
 int vk_spec_fail(int why) { (void)why; abort(); }
 #define ZERO_BYTES 65536u
 #define NVN_STAGE_VS 0
@@ -61,6 +62,13 @@ int vk_mem_gpu_kept(const VkMemSpan *span, uint64_t n) { (void)span; (void)n; wr
 void vk_usnap_drop(uint64_t addr, uint64_t n) { (void)addr; (void)n; dropped++; }
 int vk_usnap_covers(uint64_t addr, uint64_t n) { (void)addr; (void)n; return 0; }
 void vk_exec_par_order_hazard(void) {}
+int vk_eye;   // one view: stereoscopic 3D is off (vk_stereo.h)
+static int eye_block(VkExec *ex, int st, int bank, const p_bind_buf *b, VkDescriptorBufferInfo *out) {
+    (void)ex; (void)st; (void)bank; (void)b; (void)out; abort();   // only for a walk of an eye
+}
+static int eye_lights(VkExec *ex, int st, int lists, VkDescriptorBufferInfo *out) {
+    (void)ex; (void)st; (void)lists; (void)out; abort();   // only for a walk of an eye
+}
 static void note_written(VkExec *ex, uint64_t addr, uint64_t n, VkBuffer buf) {
     (void)ex; noted++; last_note_addr=addr; last_note_size=n; last_note_buf=buf;
 }

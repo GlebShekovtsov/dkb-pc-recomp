@@ -508,7 +508,8 @@ _Static_assert(UBO_ALIGN == 256u, "rlo >> 8 matches rlo / UBO_ALIGN");
 // RNG_OBJ, the union over the bindings merged into the range. Every address taken from a flagged lo masks them all.
 #define UBO_RNG_C4 1ull    // a VS/FS c4 binding of at most 256 bytes (vk_usnap.c RNG_C4)
 #define UBO_RNG_OBJ 2ull   // a block the object motion store reads, while it is on (nvn_api.h nvn_ubo_obj_binding)
-#define UBO_RNG_FLAGS (UBO_RNG_C4 | UBO_RNG_OBJ)
+#define UBO_RNG_CAM 4ull   // a block that may hold the scene's camera, or its light grid (nvn_api.h nvn_ubo_cam_binding)
+#define UBO_RNG_FLAGS (UBO_RNG_C4 | UBO_RNG_OBJ | UBO_RNG_CAM)
 _Static_assert(UBO_RNG_FLAGS < UBO_ALIGN, "the range flags sit below UBO_ALIGN, in bits an aligned address leaves 0");
 #define UBO_SEEN_BITS 8
 #define UBO_SEEN_MIN 16
@@ -535,6 +536,7 @@ static inline uint64_t ubo_bind_flags(int stage, int index, uint64_t size, int o
                      ? UBO_RNG_C4
                      : 0;
     if (__builtin_expect(obj, 0) && nvn_ubo_obj_binding(stage, index, size)) f |= UBO_RNG_OBJ;
+    if (nvn_ubo_cam_binding(index, size)) f |= UBO_RNG_CAM;
     return f;
 }
 

@@ -32,11 +32,12 @@
 #include "vk_exec.h"
 #include "vk_objmv.h"
 #include "vk_spec.h"
+#include "vk_stereo.h"
 #include "platform/platform.h"
 
 #define WEAK __attribute__((weak))
 
-typedef struct { VkImage image; VkFormat format; int w, h, has_crop, crop[4]; uint64_t frame, at, queued, value; VkFiInputs fi; VkReflex2Inputs r2; uint64_t antilag, reflex; } PresentJob;
+typedef struct { VkImage image, right; int stereo; VkFormat format; int w, h, has_crop, crop[4]; uint64_t frame, at, queued, value; VkFiInputs fi; VkReflex2Inputs r2; uint64_t antilag, reflex; } PresentJob;
 
 static PlatMutex pl = PLAT_MUTEX_INIT;
 static PlatCond pcv = PLAT_COND_INIT;   // job queued, job taken, job submitted
@@ -94,14 +95,14 @@ static void present_main(void *arg) {
         // While the start-up screen is up (vk_splash.c) the game's frames are blank and stay off the window: the screen
         // goes when one of them shows a picture, and that frame is the first one presented.
         int held = vk_splash_hold(j.image, j.format, j.w, j.h);
-        int made = held ? 0 : vk_fg_record(j.image, j.format, j.w, j.h, j.has_crop ? j.crop : NULL, &j.fi,
+        int made = held || j.stereo ? 0 : vk_fg_record(j.image, j.format, j.w, j.h, j.has_crop ? j.crop : NULL, &j.fi,
                                            flight_on ? j.frame : 0, j.antilag);
         int blit = 0;
         // a game frame vk_fg_show still owes the screen goes out before this job's own (vk_framegen.c vk_fg_owed_flip)
         if (made != 1) vk_fg_owed_flip();
         if (!made && !held) {
             vk_reflex2_set_frame(&j.r2);
-            blit = vk_present_blit(j.image, VK_IMAGE_LAYOUT_GENERAL, j.format, j.w, j.h, j.has_crop ? j.crop : NULL,
+            blit = vk_present_eyes(j.image, j.right, j.stereo, j.format, j.w, j.h, j.has_crop ? j.crop : NULL,
                                    flight_on ? j.frame : 0, j.antilag, j.reflex);
             vk_reflex2_set_frame(NULL);
         }
@@ -165,6 +166,10 @@ static void present_image(const tex_t *t, const int crop[4], uint64_t at_ns, uin
     }
     PresentJob j = {.image = img->image, .format = img->format, .w = (int)img->width, .h = (int)img->height, .frame = frame,
                     .at = at_ns, .queued = queued, .value = value, .antilag = antilag, .reflex = reflex};
+    if (stereo_on()) {   // both eyes' images (vk_stereo.h); a picture that does not depend on the camera has one
+        j.stereo = stereo_mode();
+        vk_stereo_eyes(t, &j.image, &j.right);
+    }
     if (crop) {
         j.has_crop = 1;
         for (int i = 0; i < 4; i++) j.crop[i] = crop[i];

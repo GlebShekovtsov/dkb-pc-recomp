@@ -21,6 +21,8 @@
 #include "ui/menu.h"
 #include "vk.h"
 #include "vk_dlssg.h"
+#include "vk_leia.h"
+#include "vk_stereo_out.h"
 #include "platform/platform.h"
 
 #define FRAMES 2
@@ -41,6 +43,7 @@ static int g_headless;               // DKB_HEADLESS: the "swapchain" is a pool 
 static PlatRMutex g_pl;
 static VkSwapchainKHR g_sc;
 static VkFormat g_sc_fmt;
+static int g_sc_leia;                       // the swapchain was made for a LeiaSR display, which is never HDR10
 static int g_sc_hdr;                        // HDR10 (hdr, vk_hdr.c): PQ code values in Rec. 2020; stored atomically
 static VkExtent2D g_sc_ext;
 static int g_scaler;                        // the last present: 0 the picture 1:1, 1 blit, 2 FSR 1, 3 to 5 window pass
@@ -50,7 +53,7 @@ static VmaAllocation g_sc_img_alloc[MAX_IMAGES];   // the offscreen pool's image
 static VkImageView g_sc_view[MAX_IMAGES];   // colour attachment views for the menu overlay
 static VkSemaphore g_render_done[MAX_IMAGES];
 static VkCommandPool g_pool;
-static VkCommandBuffer g_cb[FRAMES];
+static VkCommandBuffer g_cb[2 * FRAMES];    // per slot, then per slot the part of a present after a LeiaSR weave
 static VkFence g_fence[FRAMES];
 static VkSemaphore g_acquire[FRAMES];
 // The perf line's present figure (perf_present_gpu): the blit, colour adjustment, FSR and overlay go to the queue
@@ -236,6 +239,7 @@ static int build_swapchain(void) {
     if (!nf) return 0;
     // UNORM: the blit writes the bytes the game wrote (no sRGB encode). hdr = 1: HDR10 when the surface offers it.
     VkSurfaceFormatKHR sf = fmts[0];
+    g_sc_leia = stereo_setting() == STEREO_LEIA;
     int hdr = vk_hdr_surface_format(fmts, nf, &sf), found = hdr;
     for (uint32_t i = 0; i < nf && !found; i++)
         if (fmts[i].format == VK_FORMAT_B8G8R8A8_UNORM && fmts[i].colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR) { sf = fmts[i]; found = 1; }
@@ -496,12 +500,34 @@ static void save_capture(const char *path) {
     rt_log("gfx: menu test shot %s (%dx%d)", path, g_cap_w, g_cap_h);
 }
 
+// DKB_PRESENT_SHOTS=<first>:<step>: the window's picture of every step-th presented frame from first on, as it goes to the
+// display, saved as <DKB_SHOTS_DIR>/p<n>.png (DKB_SHOTS takes the game's texture, before any of this file).
+static const char *present_shot(void) {
+    static unsigned long long at, step;
+    static int parsed;
+    static char path[600];
+    if (!parsed) {
+        parsed = 1;
+        const char *e = cfg_get("DKB_PRESENT_SHOTS");
+        if (e && sscanf(e, "%llu:%llu", &at, &step) < 1) at = 0;
+    }
+    const unsigned long long n = __atomic_load_n(&gfx_counters.frames, __ATOMIC_RELAXED);
+    if (!at || n < at) return NULL;
+    at = step ? at + ((n - at) / step + 1) * step : 0;
+    const char *dir = cfg_get("DKB_SHOTS_DIR");
+    snprintf(path, sizeof path, "%s/p%05llu.png", dir ? dir : ".", n);
+    return path;
+}
+
 // The rectangle {x, y, w, h} of a dw x dh swapchain image the cw x ch picture goes into; gfx_window.c fits it.
 // plain: the start-up screen's picture (vk_present_splash), which is ours and already of the window's size: none of the
 // steps made for the game's picture (settings, colour, window scaling, SMAA, CRT, menu, thumbnail) run, only the blit and
 // the HDR10 pass; shot names a PNG the presented image goes to.
-static int present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w, int h, const int crop[4], int defer,
-                         int held, int plain, const char *shot, uint64_t thumbnail, uint64_t antilag, uint64_t reflex) {
+// right, stereo: stereoscopic 3D (vk.h vk_present_eyes). Everything up to and with the menu then runs on an image that
+// holds both eyes' pictures side by side (vk_stereo_out.h), and its halves go into the window last.
+static int present_image(VkImage src, VkImage right, int stereo, VkImageLayout layout, VkFormat fmt, int w, int h,
+                         const int crop[4], int defer, int held, int plain, const char *shot, uint64_t thumbnail,
+                         uint64_t antilag, uint64_t reflex) {
     if (gfx_window_exiting()) return 0;
     int ret = 0;
     int general = layout == VK_IMAGE_LAYOUT_GENERAL;
@@ -579,13 +605,33 @@ static int present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w,
     if (cx + cw > w) cw = w - cx;
     if (cy + ch > h) ch = h - cy;
     if (!plain) gfx_window_settings_live(present_setting_live);
+    const int setting = stereo_setting();
+    if (vk_hdr_wanted() && (setting == STEREO_LEIA) != g_sc_leia && !g_headless) gfx_window_mark_dirty();   // HDR off or on again
+    // A LeiaSR display's weaver is made and asked while the setting is on; the game draws two views once it is there
+    int leia = 0;
+    if (setting == STEREO_LEIA) leia = !g_sc_hdr && vk_leia_ready(g_sc_ext.width, g_sc_ext.height, g_sc_fmt);
+    else vk_leia_idle();
+    VkImage dst = g_sc_img[idx];           // what the chain below writes: the window's image, or both eyes' pictures
+    VkImageView dst_view = g_sc_view[idx];
+    VkExtent2D ext = g_sc_ext;
+    uint32_t ew = ext.width, eh = ext.height;   // one eye's picture
+    int eyes = 0;
+    if (stereo && general) {
+        vk_stereo_out_eye(stereo, g_sc_ext.width, g_sc_ext.height, &ew, &eh);
+        eyes = vk_stereo_out_target(g_sc_fmt, ew, eh, &dst, &dst_view);
+        if (eyes) ext = (VkExtent2D){2 * ew, eh};
+        else ew = ext.width, eh = ext.height;
+    } else if (!stereo && setting == STEREO_OFF) {
+        vk_stereo_out_idle();
+    }
     // The menu overlay: laid out before recording (its first frame starts the ImGui back end and uploads the font)
     const char *menu_shot = shot;
     MenuTarget mt = {c->instance, c->phys, c->device, c->gfx_family, c->gfx_queue,
-                     g_sc_hdr ? VK_FORMAT_R8G8B8A8_UNORM : g_sc_fmt, g_sc_ext.width,
-                     g_sc_ext.height, cw, ch, g_scaler, NULL};
-    int overlay = !plain && g_sc_view[idx] &&
+                     g_sc_hdr ? VK_FORMAT_R8G8B8A8_UNORM : g_sc_fmt, ew, eh, cw, ch, g_scaler, NULL, eyes,
+                     (float)ew / (float)g_sc_ext.width, (float)eh / (float)g_sc_ext.height};
+    int overlay = !plain && dst_view &&
                   menu_overlay_frame(__atomic_load_n(&gfx_counters.frames, __ATOMIC_RELAXED), &mt, &menu_shot);
+    if (!menu_shot && !plain) menu_shot = present_shot();
     int cap = (g_capture || menu_shot) && ensure_capture_buffer();
     VkFormatProperties sfp;
     vkGetPhysicalDeviceFormatProperties(c->phys, g_sc_fmt, &sfp);   // the thumbnail is a blit from the swapchain image
@@ -604,7 +650,17 @@ static int present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w,
     }
     uint64_t crumb = __atomic_load_n(&gfx_counters.frames, __ATOMIC_RELAXED);
     vk_crumb(cb, VK_CRUMB_PRESENT, crumb);
-    VkImage dst = g_sc_img[idx];
+    if (eyes) {   // the game's two pictures become one, twice as wide, and all that follows treats it as the game's
+        const int pc[4] = {cx, cy, cw, ch};
+        int pw = 0, ph = 0;
+        VkImage pair = vk_stereo_out_pair(cb, src, right, fmt, pc, stereo_swapped(), ew, eh, &pw, &ph);
+        if (pair) {
+            src = pair, w = pw, h = ph;
+            cx = cy = 0, cw = pw, ch = ph;
+        } else {
+            eyes = 0, dst = g_sc_img[idx], dst_view = g_sc_view[idx], ext = g_sc_ext;
+        }
+    }
     // Native HDR (DKB_HDR_NATIVE, ov_gfx.c hdr_native_on): in its HDR mode the game writes Rec. 2020 PQ code values
     // into an A2B10G10R10 window texture, which is what an HDR10 swapchain takes, so the picture goes to it as the
     // codes it is: blitted, or scaled and sharpened by vk_fsr.c's PQ pass when window_filter and Sharpness ask for it.
@@ -623,8 +679,7 @@ static int present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w,
     }
     // HDR10 (vk_hdr.c): the chain below (blit or FSR, SMAA) works on an 8-bit sRGB image, hdr_img, and the HDR pass
     // writes dst from it; hdr_img is dst itself on an SDR swapchain and with native HDR
-    VkImage hdr_img = g_sc_hdr && !native_hdr && g_sc_view[idx] ? vk_hdr_mid(cb, g_sc_ext.width, g_sc_ext.height)
-                                                                 : VK_NULL_HANDLE;
+    VkImage hdr_img = g_sc_hdr && !native_hdr && dst_view ? vk_hdr_mid(cb, ext.width, ext.height) : VK_NULL_HANDLE;
     if (g_sc_hdr && !native_hdr && !hdr_img) hdr_fallback();   // this frame goes out unconverted; the next swapchain is SDR
     VkImage tgt = hdr_img ? hdr_img : dst;
     if (!hdr_img)
@@ -632,7 +687,7 @@ static int present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w,
                      VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
     const int base_rect[4] = {cx, cy, cw, ch};
     // Reflex 2 Frame Warp (DKB_REFLEX2, vk_reflex2.c): reprojects the SDR frame before colour adjustment, scaling and UI.
-    VkImage warped = general && !native_hdr && !plain ? vk_reflex2_record(cb, slot, src, fmt, w, h, base_rect)
+    VkImage warped = general && !native_hdr && !plain && !eyes ? vk_reflex2_record(cb, slot, src, fmt, w, h, base_rect)
                                                       : VK_NULL_HANDLE;
     if (warped != VK_NULL_HANDLE) {
         src = warped;
@@ -642,8 +697,9 @@ static int present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w,
     }
     const int rect[4] = {warped != VK_NULL_HANDLE ? 0 : cx, warped != VK_NULL_HANDLE ? 0 : cy, cw, ch};
     int to[4];   // where the picture goes in the swapchain image: {x, y, w, h}
-    gfx_fit_rect(cw, ch, (int)g_sc_ext.width, (int)g_sc_ext.height, to);
-    if (to[2] != (int)g_sc_ext.width || to[3] != (int)g_sc_ext.height) {   // black bars beside or above and below it
+    if (eyes) to[0] = to[1] = 0, to[2] = (int)ext.width, to[3] = (int)ext.height;   // vk_stereo_out_pair fitted each eye's
+    else gfx_fit_rect(cw, ch, (int)ext.width, (int)ext.height, to);
+    if (to[2] != (int)ext.width || to[3] != (int)ext.height) {   // black bars beside or above and below it
         VkClearColorValue black = {.float32 = {0, 0, 0, 1}};
         VkImageSubresourceRange all = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
         vkCmdClearColorImage(cb, tgt, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &black, 1, &all);
@@ -680,7 +736,8 @@ static int present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w,
     // SMAA (DKB_SMAA, vk_smaa.c) on the scaled picture, before the menu overlay; it leaves the image in TRANSFER_DST
     if (!native_hdr && !plain) vk_smaa_record(cb, tgt, to);
     // CRT filters (DKB_CRT_FILTER, vk_crt.c) after SMAA, on the same picture, also SDR only; same layout contract
-    if (!native_hdr && !plain) vk_crt_record(cb, tgt, to);
+    // Not with 3D: its lines and mask are a screen's, and would lie across both eyes' pictures
+    if (!native_hdr && !plain && !eyes) vk_crt_record(cb, tgt, to);
     else if (!plain) vk_crt_idle();   // the game's own HDR picture skips the SDR filter: no images kept for it meanwhile
     // last: dst's layout, and the stage and access of its last write, as each step leaves it
     VkImageLayout last = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
@@ -688,7 +745,7 @@ static int present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w,
     VkAccessFlags2 last_write = VK_ACCESS_2_TRANSFER_WRITE_BIT;
     // HDR pass (vk_hdr.c) after FSR, SMAA and the CRT filter, before the menu: hdr_img onto dst as PQ code values
     if (hdr_img) {
-        if (vk_hdr_record(cb, dst, g_sc_view[idx], g_sc_fmt, g_sc_ext.width, g_sc_ext.height, !plain)) {
+        if (vk_hdr_record(cb, dst, dst_view, g_sc_fmt, ext.width, ext.height, !plain)) {
             last = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
             last_stage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
             last_write = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
@@ -703,26 +760,67 @@ static int present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w,
         }
     }
     // HDR10: the menu goes into vk_hdr.c's RGBA8 image, which is then blended onto the swapchain image at the HUD's white
-    VkImageView menu_view = overlay && g_sc_hdr ? vk_hdr_ui_target(cb, g_sc_ext.width, g_sc_ext.height) : VK_NULL_HANDLE;
+    VkImageView menu_view = overlay && g_sc_hdr ? vk_hdr_ui_target(cb, ext.width, ext.height) : VK_NULL_HANDLE;
     if (overlay && g_sc_hdr && !menu_view) overlay = 0;
     if (overlay) {
         sync_barrier(cb, dst, last, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, last_stage, last_write,
                      VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
                      VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
         VkRenderingAttachmentInfo ca = {.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
-                                        .imageView = menu_view ? menu_view : g_sc_view[idx],
+                                        .imageView = menu_view ? menu_view : dst_view,
                                         .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                                         .loadOp = menu_view ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD,
                                         .storeOp = VK_ATTACHMENT_STORE_OP_STORE};
-        VkRenderingInfo ri = {.sType = VK_STRUCTURE_TYPE_RENDERING_INFO, .renderArea = {{0, 0}, g_sc_ext}, .layerCount = 1,
+        VkRenderingInfo ri = {.sType = VK_STRUCTURE_TYPE_RENDERING_INFO, .renderArea = {{0, 0}, ext}, .layerCount = 1,
                               .colorAttachmentCount = 1, .pColorAttachments = &ca};
         vkCmdBeginRendering(cb, &ri);
         menu_overlay_draw(cb);
         vkCmdEndRendering(cb);
-        if (menu_view) vk_hdr_ui_compose(cb, g_sc_view[idx], g_sc_fmt, g_sc_ext.width, g_sc_ext.height);
+        if (menu_view) vk_hdr_ui_compose(cb, dst_view, g_sc_fmt, ext.width, ext.height);
         last = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
         last_stage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
         last_write = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
+    }
+    // Stereoscopic 3D: the two halves to their places in the window, or through a LeiaSR display's weaver
+    VkSemaphore weave_sem = VK_NULL_HANDLE;   // the rest of the present waits for the weave
+    uint64_t weave_value = 0;
+    if (eyes) {
+        sync_barrier(cb, dst, last, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, last_stage, last_write,
+                     VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
+        int woven = 0;
+        if (stereo == STEREO_LEIA && leia) {
+            vk_leia_take(cb, dst);
+            VkSemaphore sem = VK_NULL_HANDLE;
+            uint64_t value = 0;
+            if (vk_leia_split(&sem, &value)) {   // Direct3D weaves between two submissions
+                vkEndCommandBuffer(cb);
+                VkSemaphoreSubmitInfo sg = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO, .semaphore = sem, .value = value,
+                                            .stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT};
+                VkCommandBufferSubmitInfo ci = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO, .commandBuffer = cb};
+                VkSubmitInfo2 s1 = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2, .commandBufferInfoCount = 1, .pCommandBufferInfos = &ci,
+                                    .signalSemaphoreInfoCount = sem != VK_NULL_HANDLE, .pSignalSemaphoreInfos = &sg};
+                vk_queue_lock();
+                VkResult sr = vkQueueSubmit2(c->gfx_queue, 1, &s1, VK_NULL_HANDLE);
+                vk_queue_unlock();
+                vk_device_fault_report(sr);
+                woven = sr == VK_SUCCESS && vk_leia_weave();
+                if (woven && sem) weave_sem = sem, weave_value = vk_leia_woven();
+                cb = g_cb[FRAMES + slot];
+                vkResetCommandBuffer(cb, 0);
+                vkBeginCommandBuffer(cb, &bi);
+            } else {
+                woven = vk_leia_weave();
+            }
+        }
+        VkImage win = g_sc_img[idx];
+        sync_barrier(cb, win, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT, 0,
+                     VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+        if (woven) vk_leia_give(cb, win);
+        else vk_stereo_out_show(cb, stereo, stereo == STEREO_LEIA, win, g_sc_ext.width, g_sc_ext.height);
+        dst = win;
+        last = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        last_stage = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
+        last_write = VK_ACCESS_2_TRANSFER_WRITE_BIT;
     }
     if (cap) {
         sync_barrier(cb, dst, last, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, last_stage, last_write,
@@ -748,14 +846,16 @@ static int present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w,
     if (timed) vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, g_ts_pool, 2 * slot + 1);
     vkEndCommandBuffer(cb);
 
-    VkSemaphoreSubmitInfo wait = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO, .semaphore = g_acquire[slot],
-                                  .stageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT |
-                                               VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT};
+    VkSemaphoreSubmitInfo wait[2] = {{.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO, .semaphore = g_acquire[slot],
+                                      .stageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT |
+                                                   VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT},
+                                     {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO, .semaphore = weave_sem,
+                                      .value = weave_value, .stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT}};
     VkSemaphoreSubmitInfo sig = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO, .semaphore = g_render_done[idx],
                                  .stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT};
     VkCommandBufferSubmitInfo cbi = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO, .commandBuffer = cb};
-    VkSubmitInfo2 si = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2, .waitSemaphoreInfoCount = g_headless ? 0 : 1,
-                        .pWaitSemaphoreInfos = &wait,
+    VkSubmitInfo2 si = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2, .waitSemaphoreInfoCount = (g_headless ? 0 : 1) + (weave_sem ? 1 : 0),
+                        .pWaitSemaphoreInfos = g_headless ? wait + 1 : wait,
                         .commandBufferInfoCount = 1, .pCommandBufferInfos = &cbi, .signalSemaphoreInfoCount = g_headless ? 0 : 1,
                         .pSignalSemaphoreInfos = &sig};
     vkResetFences(c->device, 1, &g_fence[slot]);
@@ -816,7 +916,7 @@ out:
 }
 
 int vk_present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w, int h, const int crop[4]) {
-    return present_image(src, layout, fmt, w, h, crop, 0, 0, 0, NULL, 0, 0, 0);
+    return present_image(src, VK_NULL_HANDLE, 0, layout, fmt, w, h, crop, 0, 0, 0, NULL, 0, 0, 0);
 }
 
 // vk_present_image for a caller that holds the present lock and called gfx_window_start before it took it
@@ -824,16 +924,23 @@ int vk_present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w, int
 // lock: the exit (gfx_exit_release) holds the start lock while vk_present_release waits for the present lock.
 int vk_present_image_held(VkImage src, VkImageLayout layout, VkFormat fmt, int w, int h, const int crop[4],
                           uint64_t thumbnail, uint64_t antilag) {
-    return present_image(src, layout, fmt, w, h, crop, 0, 1, 0, NULL, thumbnail, antilag, 0);
+    return present_image(src, VK_NULL_HANDLE, 0, layout, fmt, w, h, crop, 0, 1, 0, NULL, thumbnail, antilag, 0);
 }
 
 int vk_present_blit(VkImage src, VkImageLayout layout, VkFormat fmt, int w, int h, const int crop[4],
                     uint64_t thumbnail, uint64_t antilag, uint64_t reflex) {
-    return present_image(src, layout, fmt, w, h, crop, 1, 0, 0, NULL, thumbnail, antilag, reflex);
+    return present_image(src, VK_NULL_HANDLE, 0, layout, fmt, w, h, crop, 1, 0, 0, NULL, thumbnail, antilag, reflex);
+}
+
+int vk_present_eyes(VkImage src, VkImage right, int stereo, VkFormat fmt, int w, int h, const int crop[4],
+                    uint64_t thumbnail, uint64_t antilag, uint64_t reflex) {
+    return present_image(src, right, stereo, VK_IMAGE_LAYOUT_GENERAL, fmt, w, h, crop, 1, 0, 0, NULL, thumbnail, antilag, reflex);
 }
 
 void vk_present_splash(VkImage src, int w, int h, const char *shot) {
-    present_image(src, VK_IMAGE_LAYOUT_GENERAL, VK_FORMAT_R8G8B8A8_UNORM, w, h, NULL, 0, 0, 1, shot, 0, 0, 0);
+    // with 3D on, both eyes see the screen, so that the display in its 3D mode shows it whole
+    present_image(src, VK_NULL_HANDLE, stereo_wanted(), VK_IMAGE_LAYOUT_GENERAL, VK_FORMAT_R8G8B8A8_UNORM, w, h, NULL, 0, 0, 1,
+                  shot, 0, 0, 0);
 }
 
 void vk_present_extent(uint32_t *w, uint32_t *h) {
@@ -890,6 +997,8 @@ void vk_present_release(void) {
         vk_fsr4fi_release();
         vk_color_release();
         vk_hdr_release();
+        vk_leia_release();
+        vk_stereo_out_release();
         free_capture();
         free_thumbs();
         for (int i = 0; i < FRAMES; i++) {
@@ -933,7 +1042,7 @@ void vk_present_window_start(void) {
                                        .flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT, .queueFamilyIndex = c->gfx_family};
         vkCreateCommandPool(c->device, &pci, NULL, &g_pool);
         VkCommandBufferAllocateInfo ai = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, .commandPool = g_pool,
-                                          .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY, .commandBufferCount = FRAMES};
+                                          .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY, .commandBufferCount = 2 * FRAMES};
         vkAllocateCommandBuffers(c->device, &ai, g_cb);
         VkFenceCreateInfo fi = {.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO, .flags = VK_FENCE_CREATE_SIGNALED_BIT};
         VkSemaphoreCreateInfo semi = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};

@@ -57,6 +57,7 @@ def build_source():
 #include "nvn_hmap.h"
 #include "nvn_obj.h"
 #include "vk.h"
+#include "vk_stereo.h"
 
 #define AGEN_N 4096
 #define RGEN_N 4096
@@ -135,10 +136,14 @@ typedef struct {
 typedef struct DrawCtx {
     uint32_t descriptor_serial;
     MockTdEntry TD[8192];
+    struct { uint8_t tex; } ST;
 } DrawCtx;
 
 static DrawCtx mock_dc = {.descriptor_serial = 1};
 #define DC_OF(ex) (&mock_dc)
+
+int vk_eye;   // one view: stereoscopic 3D is off (vk_stereo.h)
+int vk_stereo_has(VkImage image) { (void)image; abort(); }   // only the left eye's walk asks
 
 static uint64_t mock_token_val;
 static int mock_full_calls, mock_lock_calls, mock_by_id_calls;

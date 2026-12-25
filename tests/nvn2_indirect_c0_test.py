@@ -76,6 +76,8 @@ static void vk_exec_note_dispatch(VkExec *ex) { (void)ex; }
 #define VK_MEM_USE(sp) ((void)(sp))
 #define VK_MEM_BOUND(sp) ((void)(sp))
 static void bind_pipeline(VkExec *ex, unsigned point, VkPipeline pipe) { (void)ex; (void)point; (void)pipe; }
+#define VK_EYE_RIGHT 0   // one view (runtime/vk_stereo.h)
+static int eye_dispatch(VkExec *ex, const VkPipeInfo *info) { (void)ex; (void)info; return 1; }
 static void c0_lay_set(VkExec *ex, const GfxShader *shader) { (void)ex; (void)shader; }
 static void bind_resources(VkExec *ex, const VkPipeInfo *info) {
     (void)info; if (!ex->draw->twin_dispatch) abort();

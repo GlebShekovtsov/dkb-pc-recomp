@@ -45,6 +45,7 @@
 #include "tex.h"
 #include "vk.h"
 #include "vk_exec.h"
+#include "vk_stereo.h"
 
 enum { W_FORMAT, W_REGION, W_BUFFER, W_OVERLAP, W_COPY, W_CLEAR, W_QUERY, W_COUNT };
 
@@ -287,7 +288,7 @@ static void oq_close(VkExec *ex) {
 }
 
 void vk_exec_oq_draw(VkExec *ex) {
-    if (!oq_counting || oq_open >= 0) return;
+    if (!oq_counting || oq_open >= 0 || VK_EYE_RIGHT) return;   // the second eye's draws are not the game's
     uint32_t q = oq_next % OQ_N;
     if (__atomic_load_n(&oq_busy[q], __ATOMIC_ACQUIRE)) {
         warn_once(W_QUERY, "occlusion query ring full: draws left uncounted");
@@ -312,7 +313,7 @@ int vk_exec_oq_idle(void) { return !oq_counting && oq_open < 0; }
 // the draws go uncounted as on the plain path); -1: the device cannot inherit queries, the pass must not be sliced.
 int vk_exec_oq_begin_outside(VkExec *ex, VkQueryControlFlags *flags, int *open) {
     *open = 0;
-    if (!oq_counting) return 0;
+    if (!oq_counting || VK_EYE_RIGHT) return 0;
     if (!oq_inherit) return -1;
     if (oq_open < 0) vk_exec_oq_draw(ex);
     *flags = oq_flags, *open = oq_open >= 0;
@@ -327,7 +328,7 @@ void vk_exec_oq_pass_ended(VkExec *ex) {
 }
 
 // Whether a sliced pass can run now: draws are not counted, or the device inherits queries into secondary buffers.
-int vk_exec_oq_sliceable(void) { return !oq_counting || oq_inherit; }
+int vk_exec_oq_sliceable(void) { return !oq_counting || oq_inherit || VK_EYE_RIGHT; }
 
 void vk_exec_xfer_shutdown(void) {
     if (oq_state > 0) vkDestroyQueryPool(vk_ctx()->device, oq_pool, NULL);
@@ -898,7 +899,27 @@ static void clear_tex(VkExec *ex, const p_clear_tex *p) {
     vk_texture_gpu_written(t);
 }
 
+// Stereoscopic 3D (vk_stereo.h). A copy of an image that exists per eye makes the image it goes to one too. The right
+// walk repeats only what writes such an image: buffers, reports and events were done by the left walk, once for both.
+static int eye_xfer(uint32_t op, const void *payload) {
+    if (op == OP_RENDER_ENABLE || op == OP_RENDER_COND) return 1;
+    const tex_t *dst = NULL;
+    if (op == OP_COPY_T2T) {
+        const p_copy_t2t *p = payload;
+        dst = p->dst;
+        if (VK_EYE_LEFT && p->src && dst && vk_stereo_is(vk_texture_get(p->src))) vk_stereo_mark(vk_texture_get(dst));
+    } else if (op == OP_COPY_B2T) {
+        dst = ((const p_copy_b2t *)payload)->tex;
+    } else if (op == OP_CLEAR_TEX) {
+        dst = ((const p_clear_tex *)payload)->tex;
+    }
+    int eyes = dst && vk_stereo_is(vk_texture_get(dst));
+    if (eyes) vk_stereo_touch();
+    return VK_EYE_LEFT || eyes;
+}
+
 void vk_exec_op_xfer(VkExec *ex, uint32_t op, const void *payload) {
+    if (VK_EYE_ANY && !eye_xfer(op, payload)) return;
     switch (op) {
     case OP_COPY_B2B: copy_b2b(ex, payload); break;
     case OP_COPY_B2T: copy_buffer_image(ex, payload, 1); break;

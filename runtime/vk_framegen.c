@@ -46,6 +46,7 @@
 // picture, and the HDR pass runs on every frame shown.
 //
 // Any failure turns the pass off for the session with one log line, and the present goes on as without it.
+#include "stereo.h"
 #include "vk.h"
 #include "vk_dlssg.h"
 
@@ -362,7 +363,9 @@ static int init(VkCtx *c) {
 }
 
 // DKB_FRAME_GEN: 0 off, 1 Auto, 2 to FG_MAX_MULT the fixed multiplier. Another value is off.
+// Off with stereoscopic 3D: a made frame would need both eyes' pictures.
 static int fg_mode(void) {
+    if (stereo_wanted() != STEREO_OFF) return 0;
     const char *v = cfg_value("DKB_FRAME_GEN");
     if (!strcmp(v, "auto")) return 1;
     if (v[0] >= '2' && v[0] <= '0' + FG_MAX_MULT && v[1] == 'x' && !v[2]) return v[0] - '0';

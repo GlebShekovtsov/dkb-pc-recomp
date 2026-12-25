@@ -26,6 +26,7 @@ def source():
 #include <string.h>
 #include "nvn_hmap.h"
 #include "vk_exec.h"
+#include "vk_stereo.h"
 #pragma GCC diagnostic ignored "-Wunused-function"   // the descriptor switches this fixture does not reach
 #define NVN_STAGE_VS 0
 #define NVN_STAGE_FS 1
@@ -66,6 +67,8 @@ uint32_t vk_texture_slots_gen(void) { return slots_generation; }
 uint32_t vk_texture_epoch(void) { return texture_epoch; }
 uint32_t vk_sampler_gen(void) { return sampler_generation; }
 volatile uint32_t vk_fe_gen;   // DKB_FENCE_EARLY: no split submission here
+int vk_eye;   // one view: stereoscopic 3D is off (vk_stereo.h)
+int vk_stereo_has(VkImage image) { (void)image; abort(); }   // only the left eye's walk asks
 // Pre-tonemap DLSS is off: every sidecar branch of the descriptor lookups stays out.
 int vk_pre_tonemap_active(void) { return 0; }
 uint32_t vk_sidecar_gen(void) { return 0; }

@@ -91,6 +91,7 @@ int vk_xess_wanted(void) { return 0; }
 int vk_dlss_wanted(void) { return g_dlss_wanted; }
 int vk_gtao_wanted(void) { return 0; }   /* DKB_AO off: the occlusion's size filter (ao_w) stays 0 */
 int vk_reflex2_wanted(void) { return 0; }
+int stereo_mode(void) { return 0; }   /* stereoscopic 3D off (stereo.h) */
 static uint32_t ao_w, ao_h;
 static uint64_t frames_now(void) { return 100; }
 const char *cfg_value(const char *k) { (void)k; return "dlss"; }

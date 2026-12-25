@@ -200,6 +200,7 @@ def build_usnap_source():
 #include "nvn_api.h"
 #include "vk.h"
 #include "vk_spec.h"
+#include "vk_stereo.h"
 #include "platform/platform.h"
 
 // Minimal host-only stubs for vk_usnap.c (no Vulkan loader or GPU).
@@ -228,6 +229,7 @@ uint64_t kern_now_ns(void) { return 1000; }
 uint64_t perf_ph_begin(void) { return 0; }
 void perf_ph_end(int ph, uint64_t t0) { (void)ph; (void)t0; }
 _Thread_local int vk_spec_here;
+int vk_eye;   // one view: stereoscopic 3D is off (vk_stereo.h)
 uint64_t vk_sync_fence_done(void) { return mock_done_fence; }
 int vk_mem_kept_overlaps(uint64_t addr, uint64_t size) { (void)addr; (void)size; return 0; }
 void vk_completion_add(uint64_t fence, void (*fn)(void *), void *arg) {
@@ -484,7 +486,8 @@ int main(void) {
 
     // 5. DKB_OBJMV's store on (RNG_OBJ, nvn_api.h nvn_ubo_obj_binding): cpu_reads 2 mirrors the regions with a c4
     //    binding or a block the store reads, and no other; cpu_reads 1 still mirrors the c4 regions alone. The walk
-    //    (collect) and a recording's list flag them alike.
+    //    (collect) and a recording's list flag them alike. The camera block has RNG_CAM too, which mirrors nothing
+    //    while there is one view.
     mock_obj = 1, obj_mode = 0;
     uint64_t o_cam   = base + 0x4000;   // VS index 0, 0x980 B: the camera block -> obj
     uint64_t o_blk   = base + 0x5000;   // VS index 2 (c5), 256 B: an object block -> obj
@@ -511,9 +514,10 @@ int main(void) {
     struct { uint64_t n; nvn_range r[1]; } l5 = {1, {{o_list | RNG_OBJ, o_list + 256}}};
     mock_list_key1 = 0x1003, mock_list_h1 = (const nvn_range_list *)&l5;
     uint64_t o_handles[2] = {(uint64_t)(uintptr_t)co.data, mock_list_key1};
-    static const struct { int off; uint64_t size; int c4, obj; } want[] = {
-        {0x4000, 0x980, 0, 1}, {0x5000, 256, 0, 1}, {0x5800, 0x300, 0, 1}, {0x6000, 256, 1, 1}, {0x6800, 128, 1, 0},
-        {0x7000, 1024, 0, 0}, {0x7800, 0x900, 0, 0}, {0x8800, 512, 0, 0}, {0x9000, 512, 0, 1}, {0xa000, 256, 0, 1},
+    static const struct { int off; uint64_t size; int c4, obj, cam; } want[] = {
+        {0x4000, 0x980, 0, 1, 1}, {0x5000, 256, 0, 1, 0}, {0x5800, 0x300, 0, 1, 0}, {0x6000, 256, 1, 1, 0},
+        {0x6800, 128, 1, 0, 0}, {0x7000, 1024, 0, 0, 0}, {0x7800, 0x900, 0, 0, 0}, {0x8800, 512, 0, 0, 0},
+        {0x9000, 512, 0, 1, 0}, {0xa000, 256, 0, 1, 0},
     };
     for (int reads = 2; reads >= 1; reads--) {
         vk_usnap_cpu_reads(reads);
@@ -553,7 +557,8 @@ int main(void) {
         uint64_t a = U.col[i].lo & ~RNG_FLAGS;
         int k = 0;
         while (k < 9 && base + (uint64_t)want[k].off != a) k++;
-        walk_ok = k < 9 && (U.col[i].lo & RNG_FLAGS) == ((want[k].c4 ? RNG_C4 : 0) | (want[k].obj ? RNG_OBJ : 0));
+        walk_ok = k < 9 && (U.col[i].lo & RNG_FLAGS) == ((want[k].c4 ? RNG_C4 : 0) | (want[k].obj ? RNG_OBJ : 0) |
+                                                    (want[k].cam ? RNG_CAM : 0));
     }
     CHECK(walk_ok);
     U.ncol = 0;

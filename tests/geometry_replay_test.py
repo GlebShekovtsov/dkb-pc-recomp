@@ -141,6 +141,12 @@ void vk_fe_dirty(int why) {(void)why;abort();}
 static void count_use(DrawCtx *dc,int cls,int use,uint64_t bytes) {(void)dc;(void)cls;CHECK(bytes==expected_count_bytes,"descriptor range retained");counts++;last_use=use;}
 static void *scratch(VkExec *ex,uint64_t n,VkBuffer *b,VkDeviceSize *o) {(void)ex;(void)n;(void)b;(void)o;abort();}
 static void limits_init(void) {abort();}
+static int eye_block(VkExec *ex, int st, int bank, const p_bind_buf *b, VkDescriptorBufferInfo *out) {
+    (void)ex; (void)st; (void)bank; (void)b; (void)out; abort();   // only for a walk of an eye
+}
+static int eye_lights(VkExec *ex, int st, int lists, VkDescriptorBufferInfo *out) {
+    (void)ex; (void)st; (void)lists; (void)out; abort();   // only for a walk of an eye
+}
 static VkDescriptorBufferInfo c0_info(VkExec *ex,int st) {(void)ex;(void)st;abort();}
 // This ordinary-GS fixture must never construct a synthetic compute bank. The
 // actual guarded-storage selector below rejects GS before this provider.

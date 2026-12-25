@@ -60,6 +60,7 @@ extern "C" void menu_sdl_event(const SDL_Event *e) {
         return;
     case SDL_EVENT_MOUSE_MOTION:
         if (menu_is_open()) menu_event_mouse_pos(e->motion.x * d, e->motion.y * d);
+        if (menu_soft_cursor() == (int)SDL_CursorVisible()) menu_soft_cursor() ? SDL_HideCursor() : SDL_ShowCursor();
         return;
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
     case SDL_EVENT_MOUSE_BUTTON_UP: {
