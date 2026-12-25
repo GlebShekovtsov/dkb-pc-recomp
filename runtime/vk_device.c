@@ -10,6 +10,7 @@
 #include "cfg.h"
 #include "fsr4fi_plan.h"
 #include "host.h"
+#include "splash.h"
 #include "vk.h"
 #include "vk_stereo.h"
 #include "vk_dlssg.h"
@@ -260,8 +261,10 @@ static int create_instance(void) {
         flags = VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;
     }
 #endif
-    VkApplicationInfo app = {.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO, .pApplicationName = "TotK Recomp",
-                             .pEngineName = "TotK Recomp", .apiVersion = VK_API_VERSION_1_3};
+    // The project's name, as the splash shows it ("DKB Recomp", or "TotK Recomp" for a TotK build): drivers and their
+    // per-application settings (Mesa's driconf) tell the games apart by it. It was "TotK Recomp" for both.
+    VkApplicationInfo app = {.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO, .pApplicationName = splash_project_name(),
+                             .pEngineName = splash_project_name(), .apiVersion = VK_API_VERSION_1_3};
     VkInstanceCreateInfo ci = {.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO, .pApplicationInfo = &app,
                                .flags = flags,
                                .enabledExtensionCount = n_ext, .ppEnabledExtensionNames = ext,

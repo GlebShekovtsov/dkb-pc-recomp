@@ -2756,6 +2756,37 @@ static int upd_over(const VkExec *ex, uint64_t a, uint64_t n, uint32_t from) {
     return 0;
 }
 
+// The ambient occlusion (vk_gtao.c) lays the scene's depth over the finished picture, so it has to know when the game
+// moves that picture after drawing it. The wardrobe copies the 3D picture and draws the copy back into the same target
+// as a full-screen quad whose matrix moves it sideways (by 0.29 of clip space on 3.2.0). That is the draw found here:
+// no depth target, one single-sampled colour target of the 3D picture's format with a viewport over all of it, an image
+// of the same size and format in the fragment stage's first texture slot, and in the vertex stage's first uniform block,
+// from byte 16, four rows that take a quad of -0.5..0.5 to the whole of clip space plus an offset. The game writes them
+// with an inline update right before the draw, which guest memory and the uniform copies do not show, so only such an
+// update is read (upd_read).
+static void note_scene_moved(VkExec *ex) {
+    const VkExecTarget *c = &ex->color[0];
+    if (!c->image || ex->color[1].image || c->samples > 1 || c->format != VK_FORMAT_B10G11R11_UFLOAT_PACK32) return;
+    float x, y, w, h, m[4][4];
+    scaled_vp_rect(ex, &x, &y, &w, &h);
+    if (fabsf(x) >= 0.5f || fabsf(y) >= 0.5f || fabsf(w - (float)c->width) >= 0.5f || fabsf(h - (float)c->height) >= 0.5f)
+        return;
+    const p_bind_buf *b = &ex->ubo[NVN_STAGE_VS][0];
+    if (!b->addr || b->size < 16 + sizeof m || !upd_read(ex, b->addr + 16, m, sizeof m)) return;
+    static const float one[4] = {0, 0, 0, 1};
+    if (m[0][0] != 2 || m[0][1] != 0 || m[0][2] != 0 || m[1][0] != 0 || m[1][1] != 2 || m[1][2] != 0 ||
+        memcmp(m[3], one, sizeof one) || !(fabsf(m[0][3]) < 2) || !(fabsf(m[1][3]) < 2))
+        return;
+    int dx = (int)lroundf(m[0][3] * w / 2), dy = (int)lroundf(-m[1][3] * h / 2);   // clip space has y up
+    if (!dx && !dy) return;
+    uint64_t hs = ex->tex[NVN_STAGE_FS][0];
+    view_t vs;
+    int hvs = 0;
+    const VkTexImage *s = hs ? vk_texture_by_id(&ex->tex_pool, NVN_HANDLE_TEX(hs), &vs, &hvs) : NULL;
+    if (s && s->image != c->image && s->width == c->width && s->height == c->height && s->format == c->format)
+        vk_scene_moved(c->image, dx, dy);
+}
+
 // That address as the bound block holds it at this point of the replay; 0 when the block is unbound or too short. The
 // block has no size field.
 static uint64_t ubo_ptr(const VkExec *ex, int st, const GfxShaderRes *r) {
@@ -5902,6 +5933,7 @@ static int prepare_draw_impl(VkExec *ex, int prim, int32_t count, int restart) {
         (!vk_pre_tonemap_active() ||
          (!dof_is_replaying() && ex->upscale_stage == VK_UPSCALE_STAGE_PRE && vk_exec_pre_tonemap_armed())))
         vk_dlss_scene_draw(ex);
+    if (!ex->depth.image && !IN_SLICE(dc) && vk_gtao_wanted()) note_scene_moved(ex);
     record_fixed(ex);
     repeat_stats(ex, info);
     DP_MARK(DP_STATE);

@@ -241,6 +241,9 @@ void vk_exec_targets_describe(VkExec *ex, char *buf, size_t cap);
 // replay thread launches its part, and vk_dlss_part_taken makes its notes the frame's when the part is taken
 // (vk_exec.c par_launch, par_join).
 int vk_dlss_scene_draw(const VkExec *ex);
+// A draw moved the finished picture in target by dx, dy pixels, away from the scene's depth (vk_exec_draw.c
+// note_scene_moved). Notes like vk_dlss_scene_draw, into the helper's part on a helper thread.
+void vk_scene_moved(VkImage target, int dx, int dy);
 void vk_dlss_jitter(VkImage depth, float j[2]);
 // The jitter of a sliced pass's draws: vk_dlss_jitter_take on the replay thread where the pass begins (vk_exec.c
 // par_start), vk_dlss_jitter_view on a thread recording one of its slices (par_record; NULL after), whose

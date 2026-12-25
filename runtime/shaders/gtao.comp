@@ -37,8 +37,11 @@ void main() {
     vec3 P = viewPos(uv, dist(d));
     // the normal from the nearer neighbours (the G-buffer's encoding is the game's own)
     vec3 l = at(p - ivec2(1, 0)), r = at(p + ivec2(1, 0)), u = at(p - ivec2(0, 1)), b = at(p + ivec2(0, 1));
-    vec3 dx = abs(r.z - P.z) < abs(P.z - l.z) ? r - P : P - l;
-    vec3 dy = abs(b.z - P.z) < abs(P.z - u.z) ? b - P : P - u;
+    // at the picture's border one neighbour is clamped onto the pixel itself and gives no direction: the other one then
+    // (a dark line at the border otherwise, in the middle of the screen where the picture was moved, vk_gtao.c)
+    bvec2 lo = equal(p, ivec2(0)), hi = equal(p, size - 1);
+    vec3 dx = lo.x || (!hi.x && abs(r.z - P.z) < abs(P.z - l.z)) ? r - P : P - l;
+    vec3 dy = lo.y || (!hi.y && abs(b.z - P.z) < abs(P.z - u.z)) ? b - P : P - u;
     vec3 V = normalize(-P);
     vec3 N = normalize(cross(dx, dy));
     if (dot(N, V) < 0.0) N = -N;

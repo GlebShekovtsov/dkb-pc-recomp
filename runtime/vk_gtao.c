@@ -8,7 +8,8 @@
 // graded 3D picture at the scene's size without the HUD. Two steps at that size:
 //   1. compute: the visibility per pixel and its distance into an RG16F image (medium: one result per 2x2 pixels);
 //   2. a full-screen draw into the upscaler's input: a depth-aware average of step 1, faded out with distance,
-//      multiplied into the colour by the blend.
+//      multiplied into the colour by the blend. Where the game has moved the picture since it drew the depth (the
+//      wardrobe, vk_dlss.c vk_scene_moved), each pixel takes the occlusion of the place it came from.
 // The upscaler, DLSS or FSR then scale the occluded picture. Not run with DKB_DLSS_PRE_TONEMAP (its input there is
 // the sidecar's), nor when the noted depth is not the input's size (a frame without the scene: menus, loads).
 // Tuning knobs, read once: DKB_AO_RADIUS (world units, default 3), DKB_AO_STRENGTH (0.85), DKB_AO_POWER (1.6),
@@ -93,7 +94,7 @@ static int init(void) {
                                            .bindingCount = 2, .pBindings = cb};
     VkDescriptorSetLayoutCreateInfo gci = dci;
     gci.pBindings = gb;
-    VkPushConstantRange cpr = {VK_SHADER_STAGE_COMPUTE_BIT, 0, 64}, gpr = {VK_SHADER_STAGE_FRAGMENT_BIT, 0, 32};
+    VkPushConstantRange cpr = {VK_SHADER_STAGE_COMPUTE_BIT, 0, 64}, gpr = {VK_SHADER_STAGE_FRAGMENT_BIT, 0, 48};
     VkSamplerCreateInfo si = {.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO, .magFilter = VK_FILTER_NEAREST,
                               .minFilter = VK_FILTER_NEAREST, .mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST,
                               .addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
@@ -231,8 +232,10 @@ int vk_gtao_record(VkCommandBuffer cb, const VkTexImage *color) {
     if (!A.ok) return 0;
     VkImageView zv;
     float pj[16];
+    int moved[2] = {0, 0};
     // first, so the note is used up even when this input cannot take the pass
-    if (!vk_scene_depth(color->width, color->height, &zv, pj) || !(color->usage & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT))
+    if (!vk_scene_depth(color->width, color->height, &zv, pj, moved) ||
+        !(color->usage & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT))
         return 0;
     // the camera block's projection (vk_dlss.c CAM_BLOCK): OpenGL style, row-major, its z row 0 0 p10 p11
     if (!(fabsf(pj[0]) > 1e-4f && fabsf(pj[5]) > 1e-4f && fabsf(pj[11]) > 1e-6f && isfinite(pj[10]))) return 0;
@@ -248,6 +251,9 @@ int vk_gtao_record(VkCommandBuffer cb, const VkTexImage *color) {
                cfg_value("DKB_AO"), n, f, 2 * atanf(1 / fabsf(pj[5])) * 57.2958f, A.radius, A.strength,
                A.debug ? " (debug view)" : "");
     }
+    static int moved_logged;
+    if ((moved[0] || moved[1]) && !moved_logged++)
+        rt_log("ao: the game moved the picture by %d,%d pixels after drawing it; the occlusion follows", moved[0], moved[1]);
     PFN_vkCmdPushDescriptorSetKHR push = vk_pipeline_push_fn();
     full_barrier(cb);
     // step 1
@@ -295,7 +301,8 @@ int vk_gtao_record(VkCommandBuffer cb, const VkTexImage *color) {
     vkCmdSetViewportWithCount(cb, 1, &vp);
     vkCmdSetScissorWithCount(cb, 1, &sc);
     rec_push(push, cb, VK_PIPELINE_BIND_POINT_GRAPHICS, A.gpl, 0, 2, gw);
-    float a[8] = {A.strength, A.fade, A.fade * 2.0f, (float)A.debug, pj[10], pj[11], (float)step, 0.0f};
+    float a[12] = {A.strength, A.fade, A.fade * 2.0f, (float)A.debug, pj[10], pj[11], (float)step, 0.0f,
+                   (float)moved[0], (float)moved[1], 0.0f, 0.0f};
     vkCmdPushConstants(cb, A.gpl, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof a, a);
     vkCmdDraw(cb, 3, 1, 0, 0);
     vkCmdEndRendering(cb);

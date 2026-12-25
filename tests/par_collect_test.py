@@ -1,8 +1,8 @@
 """Unit tests for parallel slice collection: compact snapshots, inline binds, DLSS pass latch, and par_collect_walk.
 
 Extracts ParPassSnap, ParSnap, par_pass_take/load, par_snap_take/load, state_op, par_run_op, par_bind_op, par_take,
-and par_collect_walk verbatim from runtime/vk_exec.c, plus vk_dlss_scene_draw from runtime/vk_dlss.c, and verifies them
-at -O0 and -O2.
+and par_collect_walk verbatim from runtime/vk_exec.c, plus vk_dlss_scene_draw and the moved picture's bookkeeping from runtime/vk_dlss.c,
+and verifies them at -O0 and -O2.
 """
 import argparse
 from pathlib import Path
@@ -73,11 +73,15 @@ typedef struct {
     VkTexImage z;
     VkFormat zfmt;
     uint32_t zlevel, zlayer;
+    VkImage color;
+    int dx, dy;
 } Scene;
 
 static int state = 1;
-static struct { uint32_t w, h; uint64_t frame; } J;
+static struct { uint32_t w, h; uint64_t frame; int used; } J;
 static Scene S, SH[VK_SPEC_HELPERS];
+static int used_h[VK_SPEC_HELPERS];
+/* VK_DLSS_MOVED_EXTRACT */
 static int g_fsr_wanted = 0;
 static int g_dlss_wanted = 1;
 static int g_tex_locks = 0;
@@ -778,6 +782,63 @@ static void test_dlss_latch(void) {
     g_usnap_calls = 0;
     assert(vk_dlss_scene_draw(&ex) == 1);
     assert(g_usnap_calls == 0);
+
+    /* A redraw of the picture elsewhere in the scene's colour target is kept with the scene, one in another target is
+       not, and the next pass's scene draw starts from an unmoved picture. */
+    assert(S.color == ex.color[0].image && S.dx == 0 && S.dy == 0);
+    vk_scene_moved((VkImage)(uintptr_t)0x7000, 50, 5);
+    assert(S.dx == 0 && S.dy == 0);
+    vk_scene_moved(ex.color[0].image, 278, 0);
+    vk_scene_moved(ex.color[0].image, 2, -3);
+    assert(S.dx == 280 && S.dy == -3);
+    ex.pass_serial = 111;
+    assert(vk_dlss_scene_draw(&ex) == 1);
+    assert(S.serial == 111 && S.dx == 0 && S.dy == 0);
+    assert(g_tex_locks == 0);
+    ex.pass_serial = S.serial = 11;
+
+    /* A helper's part without a scene draw of its own keeps the move of every target: one of an unrelated target that
+       comes first does not hide the scene's. Taking the part adds the scene's to the noted scene and empties the part. */
+    vk_spec_here = 2;
+    vk_scene_moved((VkImage)(uintptr_t)0x7000, 50, 5);
+    vk_scene_moved(ex.color[0].image, 270, 0);
+    vk_scene_moved((VkImage)(uintptr_t)0x7000, 50, 5);
+    vk_scene_moved(ex.color[0].image, 8, 0);
+    vk_spec_here = 0;
+    assert(S.dx == 0 && S.dy == 0);
+    vk_dlss_part_taken(1);
+    assert(S.dx == 278 && S.dy == 0 && MH[1].n == 0);
+    vk_dlss_part_taken(1);
+    assert(S.dx == 278);
+
+    /* A dropped part's moves are gone when the helper gets its next part. */
+    vk_spec_here = 2;
+    vk_scene_moved(ex.color[0].image, 10, 0);
+    vk_spec_here = 0;
+    vk_dlss_part_begin(1);
+    vk_dlss_part_taken(1);
+    assert(S.dx == 278);
+
+    /* More targets than a part has room for: the ones kept stay right and nothing is written past them. */
+    vk_spec_here = 2;
+    vk_scene_moved(ex.color[0].image, 1, 0);
+    for (int i = 0; i < MOVED_MAX + 4; i++) vk_scene_moved((VkImage)(uintptr_t)(0xa000 + i), 7, 7);
+    vk_spec_here = 0;
+    assert(MH[1].n == MOVED_MAX && MH[2].n == 0);
+    vk_dlss_part_taken(1);
+    assert(S.dx == 279 && S.dy == 0);
+
+    /* A scene draw after a move in the same part starts from an unmoved picture, as on the replay thread. */
+    vk_spec_here = 2;
+    vk_scene_moved(ex.color[0].image, 30, 0);
+    ex.pass_serial = 12;
+    assert(vk_dlss_scene_draw(&ex) == 1);
+    vk_scene_moved(ex.color[0].image, 5, 0);
+    vk_spec_here = 0;
+    vk_dlss_part_taken(1);
+    assert(S.serial == 12 && S.dx == 5 && !SH[1].have && MH[1].n == 0);
+    assert(g_tex_locks == 0);
+    ex.pass_serial = S.serial = 11;
 
     /* Temporal upscaler disabled: returns 1 immediately. */
     state = -1; g_fsr_wanted = 0;
@@ -1515,11 +1576,15 @@ def main():
         extract_function(vk_exec_src, 'static inline void apply_vstream_inline('),
         extract_function(vk_exec_src, 'static const op_hdr *par_collect_walk('),
     ]
-    vk_dlss_part = extract_function(vk_dlss_src, 'int vk_dlss_scene_draw(')
+    vk_dlss_moved = extract_macro(vk_dlss_src, 'MOVED_MAX') + '\n' + extract_typedef(vk_dlss_src, 'Moved') + \
+        '\nstatic Moved MH[VK_SPEC_HELPERS];'
+    vk_dlss_part = '\n\n'.join(extract_function(vk_dlss_src, f) for f in ('int vk_dlss_scene_draw(', 'void vk_scene_moved(',
+                                                                             'void vk_dlss_part_begin(', 'void vk_dlss_part_taken('))
 
     code = (HARNESS
             .replace('/* VK_EXEC_SNAP_EXTRACT */', '\n\n'.join(vk_exec_snap_parts))
             .replace('/* VK_EXEC_WALK_EXTRACT */', '\n\n'.join(vk_exec_walk_parts))
+            .replace('/* VK_DLSS_MOVED_EXTRACT */', vk_dlss_moved)
             .replace('/* VK_DLSS_EXTRACT */', vk_dlss_part))
 
     inc = [

@@ -246,6 +246,11 @@ guard recguard main a37a9c a3a388 ptr x11 3dc00160
 # the clamp uses no flags (min as 256 + ((n - 256) & ((n - 256) >> 31))). Opt-out: DKB_FIX_LIST_CAP=0.
 set listcap DKB_FIX_LIST_CAP 1
 site listcap main 3bf898 b9400a68 b9400a68 51040109 0a897d29 11040128  # w8 = min(w8, 256) without flags
+# #818: the drawQuery pass (f_7000418564, 3.2.0 f_7000436b90) walks the same list to draw each object's visibility query
+# and read the same count, 311 when a banana was collected at 21:9. The objects that add themselves (f_7000066ec0,
+# f_70003471a0, f_700044d210) take a slot with an atomic add and only skip the store when the list is full, so the count
+# keeps the excess. w9 is free here too (written at 4185dc before any read).
+site listcap main 4185d0 b9400ac8 b9400ac8 51040109 0a897d29 11040128
 
 # #214: text is soft above 1080p. nn::fontll rasterises each glyph at run time from the font's CFF outline, at the
 # layout size, so a larger output only magnifies it. Off by default; DKB_FONT_SCALE=1 turns it on: raster at k=2 and

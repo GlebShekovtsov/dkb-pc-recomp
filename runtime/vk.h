@@ -175,12 +175,12 @@ void vk_smaa_release(void);   // before the device goes away
 // Ambient occlusion (vk_gtao.c, DKB_AO): vk_gtao_wanted says the scene's depth and camera are to be noted (as for the
 // temporal upscalers); vk_gtao_record multiplies the occlusion into color, the game's upscaler input, and returns 1
 // when it recorded (the caller's bound state is then gone). vk_scene_depth (vk_dlss.c): the noted scene's depth view
-// and row-major projection when its depth is w x h.
+// and row-major projection when its depth is w x h, and the pixels the game has moved the picture by since (moved).
 int vk_gtao_wanted(void);
 struct VkTexImage;
 int vk_gtao_record(VkCommandBuffer cb, const struct VkTexImage *color);
 void vk_gtao_release(void);
-int vk_scene_depth(uint32_t w, uint32_t h, VkImageView *zv, float proj[16]);
+int vk_scene_depth(uint32_t w, uint32_t h, VkImageView *zv, float proj[16], int moved[2]);
 // Sets proj's x and y scales to those of the view-projection vp's first two rows where they disagree (#759, vk_dlss.c).
 void vk_scale_from_vp(const float vp[16], float proj[16]);
 // The scene inputs of one frame for AMD FSR 3.1's frame interpolation (vk_fsr3fi.c), as a temporal upscaler was given
