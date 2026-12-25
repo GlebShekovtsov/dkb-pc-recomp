@@ -21,7 +21,8 @@ static struct {
     int active;                  // the images are kept per eye
     int touched;                 // the left walk drew into an image that exists per eye (any recording thread)
     uint64_t walk;               // counts walks: the camera blocks made for one are not the next one's
-    // The scene's depth target, noted at the draws with the scene's camera: the largest one of the walk.
+    // The scene's depth target, noted at the draws with the scene's camera: the largest one of the walk. Another thread
+    // may let the texture go before the walk ends: vk_stereo_gone.
     const VkTexImage *depth;
     uint32_t dw, dh, dlevel, dlayer;
     VkFormat dfmt;
@@ -92,8 +93,14 @@ void vk_stereo_mark_targets(VkExec *ex, int cam) {
     }
     if (__atomic_load_n(&V.depth, __ATOMIC_RELAXED) == z->img && w <= V.dw) return;
     plat_mutex_lock(&v_lock);
-    if (!V.depth || (uint64_t)w * h > (uint64_t)V.dw * V.dh)
+    if (vk_stereo_is(z->img) && (!V.depth || (uint64_t)w * h > (uint64_t)V.dw * V.dh))
         V.depth = z->img, V.dw = w, V.dh = h, V.dlevel = z->level, V.dlayer = z->base_layer, V.dfmt = z->format;
+    plat_mutex_unlock(&v_lock);
+}
+
+void vk_stereo_gone(const VkTexImage *img) {
+    plat_mutex_lock(&v_lock);
+    if (V.depth == img) V.depth = NULL;
     plat_mutex_unlock(&v_lock);
 }
 
@@ -168,10 +175,11 @@ static void grid_poll(void) {
 }
 
 static void grid_take(VkExec *ex) {
-    if (!V.depth || G.released || (!G.tried && !grid_init()) || !G.ok || G.head - G.tail >= GRIDS) return;
-    vk_texture_lock();   // against a texture going on another thread
-    VkImageView zv = vk_stereo_is(V.depth) && (V.depth->usage & VK_IMAGE_USAGE_SAMPLED_BIT)
-                         ? vk_exec_target_view(V.depth, V.dfmt, VK_IMAGE_VIEW_TYPE_2D, VK_IMAGE_ASPECT_DEPTH_BIT, V.dlevel,
+    if (G.released || (!G.tried && !grid_init()) || !G.ok || G.head - G.tail >= GRIDS) return;
+    vk_texture_lock();   // against a texture going on another thread, which clears V.depth under it
+    const VkTexImage *z = V.depth;
+    VkImageView zv = z && vk_stereo_is(z) && (z->usage & VK_IMAGE_USAGE_SAMPLED_BIT)
+                         ? vk_exec_target_view(z, V.dfmt, VK_IMAGE_VIEW_TYPE_2D, VK_IMAGE_ASPECT_DEPTH_BIT, V.dlevel,
                                                V.dlayer, 1, 0)
                          : VK_NULL_HANDLE;
     vk_texture_unlock();
@@ -207,8 +215,12 @@ static int log_on(void) {
 }
 
 int vk_stereo_begin(VkExec *ex) {
-    if (G.ok) grid_poll();
-    stereo_begin_submit(__atomic_load_n(&gfx_counters.frames, __ATOMIC_RELAXED));
+    // A grid may change the eyes' distance: taken before the frame's first submission only, so that all of it is drawn
+    // with one pair of cameras.
+    static uint64_t polled = ~0ull;
+    const uint64_t frame = __atomic_load_n(&gfx_counters.frames, __ATOMIC_RELAXED);
+    if (G.ok && frame != polled) polled = frame, grid_poll();
+    stereo_begin_submit(frame);
     int on = stereo_on();
     if (on && !V.active) {
         V.active = 1;

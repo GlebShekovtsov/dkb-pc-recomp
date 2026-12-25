@@ -48,7 +48,9 @@ simulation and the game's own culling run once for both eyes. The table of which
 is made anew for each eye, so that a light does not end at a straight edge when the pictures lie far apart.
 `docs/dkb-testing.md` has the variables for measuring.
 
-Each eye needs its own scene images: 100 to 250 MiB more video memory at the default resolution.
+Each eye needs its own scene images: 100 to 250 MiB more video memory at the default resolution. Turning 3D on also moves
+images that shared the game's pool memory into memory of their own, and they stay there when 3D is turned off again: a
+restart gives that memory back.
 
 Measured on an RTX 5090 at the default resolution, without a frame limit (GPU time of a frame, 2D and 3D):
 
@@ -64,7 +66,14 @@ Measured on an RTX 5090 at the default resolution, without a frame limit (GPU ti
 - The upscalers that keep a history (DLSS, FSR 3.1, FSR 4, XeSS): they would mix the two eyes. The game's own upscaler does
   the work while 3D is on, and the chosen one comes back in 2D.
 - Frame generation and Reflex 2 Frame Warp, for the same reason.
-- HDR output, in LeiaSR mode only: the woven picture is SDR.
+- HDR output, in LeiaSR mode only and where the runtime is installed: the woven picture is SDR. A runtime installed while
+  the game runs is found at the next start.
+
+## Known limit
+
+Two textures the game describes at one address in memory only the GPU uses share one image's memory in 2D. In 3D each has
+its own, and a texture takes the other's content only when it is made. Where the game goes on drawing into one and reads
+the result through the other, the second shows an older picture while 3D is on.
 
 ## How it works
 

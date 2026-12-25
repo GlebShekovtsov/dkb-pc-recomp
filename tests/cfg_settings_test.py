@@ -50,6 +50,8 @@ MENU_SHORT_ROWS = {
     'FRAME_GEN_BY': (('', 3, 3, 4, 'the Windows row: fsr4 is not offered there, where setup makes no pack '
                                    '(docs/dkb-framegen.md); it is last in the values so the 3 names keep matching the '
                                    'first 3. Off Windows the row is an opt_choice_list (test_frame_gen_by_rows)'),),
+    'STEREO': (('#ifdef __APPLE__', 6, 5, 6, 'leiasr has no runtime for macOS (runtime/vk_leia.c); it is last in the '
+                                             'values so the first 5 names keep matching the first 5'),),
 }
 
 

@@ -95,7 +95,9 @@ static void present_main(void *arg) {
         // While the start-up screen is up (vk_splash.c) the game's frames are blank and stay off the window: the screen
         // goes when one of them shows a picture, and that frame is the first one presented.
         int held = vk_splash_hold(j.image, j.format, j.w, j.h);
-        int made = held || j.stereo ? 0 : vk_fg_record(j.image, j.format, j.w, j.h, j.has_crop ? j.crop : NULL, &j.fi,
+        // With stereoscopic 3D it makes nothing (vk_framegen.c fg_mode), but it still has to be called: a frame generation
+        // that was on until now shows the sets it queued, then frees its images.
+        int made = held ? 0 : vk_fg_record(j.image, j.format, j.w, j.h, j.has_crop ? j.crop : NULL, &j.fi,
                                            flight_on ? j.frame : 0, j.antilag);
         int blit = 0;
         // a game frame vk_fg_show still owes the screen goes out before this job's own (vk_framegen.c vk_fg_owed_flip)

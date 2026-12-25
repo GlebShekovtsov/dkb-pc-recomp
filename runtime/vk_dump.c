@@ -961,7 +961,7 @@ void vk_dump_init(void) {
     const char *sr = cfg_get("DKB_DUMP_SKIP_RUNS");
     skip_runs = sr && *sr && *sr != '0';
     const char *du = cfg_get("DKB_DUMP_UBO");
-    dump_ubo = du ? atoi(du) : 0;
+    dump_ubo = du && *du && *du != '0' ? (atoi(du) > 1 ? 2 : 1) : 0;
     const char *wt = cfg_get("DKB_DUMP_TEX");
     for (char *q = (char *)wt; q && *q && nwant_tex < 16; q += *q == ',') {
         uint32_t *w = want_tex[nwant_tex++];

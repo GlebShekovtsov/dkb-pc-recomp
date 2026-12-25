@@ -7,7 +7,7 @@
 #include "vk.h"
 
 // ---- any thread
-int vk_leia_installed(void);           // the display's software is on this PC
+int vk_leia_installed(void);           // the display's software is on this PC; looked for once, the first time asked
 const char *vk_leia_status(void);      // why the display shows a flat picture; "" while it weaves or was not tried yet
 
 // ---- the present path, under its lock

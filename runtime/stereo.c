@@ -72,10 +72,16 @@ int stereo_auto(void) { return __atomic_load_n(&S.auto_on, __ATOMIC_RELAXED); }
 
 int stereo_setting(void) {
     static const char *const name[] = {"off", "sbs", "sbs_full", "ou", "ou_full", "leiasr"};
-    if (rt_game_version) return STEREO_OFF;   // the camera blocks are Bananza's
     const char *v = cfg_value("DKB_STEREO");
-    for (int i = 1; i < (int)(sizeof name / sizeof *name); i++)
-        if (!strcmp(v, name[i])) return i;
+    for (int i = 1; i < (int)(sizeof name / sizeof *name); i++) {
+        if (strcmp(v, name[i])) continue;
+        if (!strcmp(rt_game_target, "dkb458752")) return i;
+        // The camera blocks and the light grid (stereo.h) are laid out as Bananza 3.2.0 has them
+        static int told;
+        if (!__atomic_exchange_n(&told, 1, __ATOMIC_RELAXED))
+            rt_log("stereo: 3D is for game 3.2.0 only, untested on %s; it stays off", rt_game_display);
+        return STEREO_OFF;
+    }
     return STEREO_OFF;
 }
 

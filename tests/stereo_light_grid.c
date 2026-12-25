@@ -6,7 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-const int rt_game_version;
+const char rt_game_target[] = "dkb458752", rt_game_display[] = "3.2.0";
 int cfg_int(const char *k) { (void)k; return 0; }
 int cfg_bool(const char *k) { (void)k; return 0; }
 const char *cfg_value(const char *k) { (void)k; return ""; }

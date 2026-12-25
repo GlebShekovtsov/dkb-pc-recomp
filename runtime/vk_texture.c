@@ -75,6 +75,8 @@ typedef struct Tex {
     uint8_t eye;
     VkImage eye_image;
     VmaAllocation eye_alloc;
+    uint64_t eye_fence;           // the submission that gives eye_image its first content (vk_stereo_twins)
+    struct Tex *eye_src;          // the left walk filled this new entry from that one: the right walk does too (eye_alias)
 } Tex;
 
 // A slot keeps what vk_texture_by_id resolved for it, so a draw binding skips the key lookup and the address chain: the
@@ -714,6 +716,19 @@ static void rel_unlink(Tex *e) {
 
 static void wb_async_forget(const Tex *e);
 static void eye_forget(Tex *e);
+// Stereoscopic 3D (below): pub.image is the right eye's image during the right walk (eyes_swapped). The CPU's reads and
+// writes come from other threads at any time and go by the eye, not by the walk: storage gets the left eye's texels, and
+// what the CPU writes goes to both. Their copies run ahead of the part being recorded, so while the submission that makes
+// the right image is recorded they leave it out (eye_ready): it is filled from the left one afterwards. A write that
+// comes after that fill went to the queue, still within that submission, reaches the right image with the next write.
+static int eyes_swapped;
+static VkImage eye_left(const Tex *e) { return eyes_swapped && e->eye_image ? e->eye_image : e->pub.image; }
+static int eye_ready(const Tex *e) { return e->eye_image && e->eye_fence <= vk_sync_issued(); }
+static VkImage eye_right(const Tex *e) { return !eye_ready(e) ? eye_left(e) : eyes_swapped ? e->pub.image : e->eye_image; }
+static void eyes_fill(VkCommandBuffer cb, VkBuffer from, const Tex *e, uint32_t n, const VkBufferImageCopy *rg) {
+    vkCmdCopyBufferToImage(cb, from, eye_left(e), VK_IMAGE_LAYOUT_GENERAL, n, rg);
+    if (eye_ready(e)) vkCmdCopyBufferToImage(cb, from, eye_right(e), VK_IMAGE_LAYOUT_GENERAL, n, rg);
+}
 static void destroy_tex(Tex *e) {
     wb_async_forget(e);
     own_remove(e);
@@ -751,8 +766,10 @@ static void sweep_released(void) {
 // one decoded to RGBA8) while the heap spills into system memory. A few per submit, for the reason above. Only entries
 // that come back intact are dropped: mirrored ones the GPU never wrote, re-uploaded from their storage. A render target
 // lives only in its image; dropping it brought the texture back empty (black flashes in a Depths boss fight, ~170
-// "left uninitialised" aliases a minute).
+// "left uninitialised" aliases a minute). With stereoscopic 3D such a target holds a second image, which is dropped once
+// nothing rendered into the target for EYE_IDLE submissions: it is made again from the left one when a draw needs it.
 #define PRESSURE_STEP 32
+#define EYE_IDLE 256
 static int vram_pressure = -1;
 static uint64_t n_pressure_drops;
 
@@ -770,8 +787,12 @@ static void sweep_pressure(void) {   // tex_lock held
     int dropped = 0;
     for (Tex *e = rel_head, *next; e && dropped < PRESSURE_STEP; e = next) {
         next = e->rel_next;
-        if (!e->pub.mirrored || e->pub.gpu_owned || e->gpu_dirty) continue;
-        destroy_tex(e);
+        if (!e->pub.mirrored || e->pub.gpu_owned || e->gpu_dirty) {
+            if (!e->eye_image || eyes_swapped || e->wr_fence + EYE_IDLE > vk_sync_issued()) continue;
+            eye_forget(e);
+        } else {
+            destroy_tex(e);
+        }
         dropped++, n_pressure_drops++;
     }
 }
@@ -967,7 +988,7 @@ static void upload(Tex *e) {
             log_limited(&n_undecoded, "ASTC texture %#llx (fmt %#x %ux%u) not decoded on the GPU: left as it was",
                         (unsigned long long)e->pub.addr, d->format, d->width, d->height);
     } else {
-        vkCmdCopyBufferToImage(cb, sb, e->pub.image, VK_IMAGE_LAYOUT_GENERAL, n, rg);
+        eyes_fill(cb, sb, e, n, rg);
     }
     barrier(cb, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, ALL_RW);
     vk_upload_end();
@@ -1250,6 +1271,19 @@ static Tex *entry_pick_alias(Tex *e, const TexKey *k, int *alias_out) {
     return src;
 }
 
+// Stereoscopic 3D, the right walk: an entry the left walk made as another view of an image that exists per eye took the
+// left eye's content (entry_of). Its right image takes the right eye's here, at the entry's first use in this walk. The
+// copy is the replay thread's to record: a helper thread that comes first gives its part up.
+static Tex *eye_alias(Tex *e) {
+    if (VK_EYE_RIGHT && e && e->eye_src) {
+        if (vk_spec_helper()) return vk_spec_fail(VK_SPEC_TEXTURE), NULL;
+        Tex *src = e->eye_src;
+        e->eye_src = NULL;
+        if (!alias_copy(e, src)) e->eye_src = src;   // not a thread that can record it: left to a later use
+    }
+    return e;
+}
+
 static Tex *entry_of(const tex_t *t) {
     TexKey k;
     make_key(t, &k);
@@ -1275,7 +1309,7 @@ static Tex *entry_of(const tex_t *t) {
         // The helper thread only reads: an entry to create, to take back into use or to describe anew is the replay
         // thread's to change, at its own position in the submission.
         if (!e || tex_is_released(e) || !tex_same_desc(&e->t, t)) return vk_spec_fail(VK_SPEC_TEXTURE), NULL;
-        return e;
+        return eye_alias(e);
     }
     if (!e) {
         if (tex_alias < 0) {
@@ -1293,6 +1327,10 @@ static Tex *entry_of(const tex_t *t) {
         if (tex_alias) {
             if (src && alias_copy(e, src)) {
                 n_alias_copied++;
+                if (VK_EYE_LEFT && src->eye) {
+                    vk_stereo_mark(&e->pub);
+                    if (e->eye) e->eye_src = src, vk_stereo_touch();
+                }
                 if (e->pub.mirrored) {   // the content is src's GPU render, newer than the storage bytes
                     vk_mem_changed(e->pub.addr, e->t.L.size, 0, &e->wgen);
                     e->uploaded = 1;
@@ -1326,7 +1364,7 @@ static Tex *entry_of(const tex_t *t) {
         e->released = 0, nreleased--, rel_unlink(e), tex_gen_bump(k.addr), vk_spec_world_changed();
     }
     if (!tex_same_desc(&e->t, t)) vk_spec_event(), e->t = *t;   // described anew: the helper leaves that to this thread
-    return e;
+    return eye_alias(e);
 }
 
 // vk_dump: upload bookkeeping of an image vk_texture_get / vk_texture_by_id returned. pages_written: whether its
@@ -1619,7 +1657,7 @@ static Tex *slot_resolve(TexSlot *s, view_t *view, int *has_view) {
             *has_view = 1;
         }
     }
-    return e;
+    return eye_alias(e);
 }
 
 void vk_texture_lock(void) { lock(); }
@@ -1956,13 +1994,13 @@ static int image_texels(Tex *e, const Region *g, const NVNcopyRegion *r, uint8_t
             perf_end(PERF_ASTC, a0);
             free(ar);
         }
-        if (!agpu) vkCmdCopyBufferToImage(cb, sb, e->pub.image, VK_IMAGE_LAYOUT_GENERAL, (uint32_t)g->nz, rg);
+        if (!agpu) eyes_fill(cb, sb, e, (uint32_t)g->nz, rg);
         else if (!done) log_limited(&n_astc, "WriteTexels of ASTC texture %#llx not decoded on the GPU: left as it was",
                                     (unsigned long long)e->pub.addr);
         barrier(cb, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, ALL_RW);
     } else {
         barrier(cb, ALL_RW, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
-        VkImage im = stereo_read_right && e->eye_image ? e->eye_image : e->pub.image;
+        VkImage im = stereo_read_right ? eye_right(e) : eye_left(e);
         vkCmdCopyImageToBuffer(cb, im, VK_IMAGE_LAYOUT_GENERAL, sb, (uint32_t)g->nz, rg);
         barrier(cb, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_HOST_BIT,
                 VK_ACCESS_2_HOST_READ_BIT);
@@ -2237,7 +2275,7 @@ static int wb_record(Tex *e, const Region *g, const NVNcopyRegion *r, WbPend *p)
                                     .imageExtent = {w, h, 1}};
     VkCommandBuffer cb = vk_upload_begin();
     barrier(cb, ALL_RW, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
-    vkCmdCopyImageToBuffer(cb, e->pub.image, VK_IMAGE_LAYOUT_GENERAL, sb, (uint32_t)g->nz, rg);
+    vkCmdCopyImageToBuffer(cb, eye_left(e), VK_IMAGE_LAYOUT_GENERAL, sb, (uint32_t)g->nz, rg);
     barrier(cb, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_HOST_BIT,
             VK_ACCESS_2_HOST_READ_BIT);
     uint64_t seq = vk_upload_seq();
@@ -3081,7 +3119,6 @@ void vk_texture_descriptors_retire(uint64_t addr, uint64_t size, uint64_t storag
 static Tex **eye_list;
 static int neye, ceye;
 static uint64_t eye_set[EYE_SET];
-static int eyes_swapped;
 
 static uint32_t eye_slot(VkImage i) { return (uint32_t)((uint64_t)(uintptr_t)i * 0x9E3779B97F4A7C15ull >> 52); }
 
@@ -3128,14 +3165,17 @@ void vk_stereo_mark(const VkTexImage *img) {
     unlock();
 }
 
-static void eye_forget(Tex *e) {   // destroy_tex
+static void eye_forget(Tex *e) {   // destroy_tex, sweep_pressure
     if (!e->eye) return;
+    for (int i = 0; i < neye; i++)
+        if (eye_list[i]->eye_src == e) eye_list[i]->eye_src = NULL;
     for (int i = 0; i < neye; i++)
         if (eye_list[i] == e) {
             eye_list[i] = eye_list[--neye];
             break;
         }
-    e->eye = 0;
+    e->eye = 0, e->eye_src = NULL;
+    vk_stereo_gone(&e->pub);
     if (e->eye_image) vk_exec_image_gone(e->eye_image), vk_defer_image(e->eye_image, e->eye_alloc);
     e->eye_image = VK_NULL_HANDLE, e->eye_alloc = NULL;
     eye_set_fill();
@@ -3176,13 +3216,17 @@ int vk_stereo_twins(VkCommandBuffer cb) {
     for (int i = 0; i < neye; i++) {
         Tex *e = eye_list[i];
         if (!e->eye_image) {
+            // finalized by the game, and not drawn into by this submission: made when it is used again
+            if (e->released && e->wr_fence < vk_exec_recording_fence()) { e->eye_src = NULL; continue; }
             if (!made) barrier(cb, ALL_RW, ALL_RW);
             static volatile int32_t n_failed;
             if (!eye_clone(e, cb, &e->eye_image, &e->eye_alloc)) {
                 log_limited(&n_failed, "stereo: no memory for the right eye's image of %ux%u: both eyes share it",
                             e->pub.width, e->pub.height);
+                e->eye_src = NULL;   // the one image keeps the left eye's content
                 continue;
             }
+            e->eye_fence = vk_exec_recording_fence();
             made++;
         }
         have++;
@@ -3201,6 +3245,7 @@ void vk_stereo_swap(void) {
         VmaAllocation a = e->alloc;
         e->pub.image = e->eye_image, e->alloc = e->eye_alloc;
         e->eye_image = im, e->eye_alloc = a;
+        if (eyes_swapped) e->eye_src = NULL;   // the right walk is over
         tex_gen_bump(e->key.addr);   // what was resolved for the entry's slots is the other eye's
     }
     eyes_swapped = !eyes_swapped;

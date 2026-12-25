@@ -168,7 +168,8 @@ static __attribute__((noinline)) bool sr_guard(SrCall fn, void *arg) {
 
 // ---- the runtime
 // Where its DLLs are: DKB_LEIASR_DIR (tests), the runtime's own folder, which may be newer than a display maker's copy,
-// then the makers' folders, then wherever Windows finds them (the installers also add their folders to PATH).
+// then the makers' folders, then the folders of PATH (the installers add theirs). Never by name alone: Windows then looks
+// into the current folder too, where any DLL of that name would be run.
 static bool sr_path(const char *name, char *path, size_t cap) {
     static const char *const dirs[] = {"%ProgramFiles%\\LeiaSR\\Platform\\bin",
                                        "%ProgramFiles%\\Acer\\SpatialLabs\\Platform\\bin",
@@ -188,7 +189,9 @@ static bool sr_path(const char *name, char *path, size_t cap) {
         snprintf(path, cap, "%s\\%s", dir, name);
         if (GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES) return true;
     }
-    return false;
+    const char *env = getenv("PATH");
+    const DWORD n = env && *env ? SearchPathA(env, name, NULL, (DWORD)cap, path, NULL) : 0;
+    return n && n < cap;
 }
 
 // The version of a loaded file ("1.34.10.0"): the display makers ship different ones, and what the weaver can do
@@ -217,10 +220,12 @@ static void log_version(HMODULE m) {
 static HMODULE load_sr(const char *name, int required) {
     char path[MAX_PATH];
     HMODULE m = NULL;
-    // its own folder first for what it loads in turn: the runtime's other DLLs and its C++ runtime
-    if (sr_path(name, path, sizeof path)) m = LoadLibraryExA(path, NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
-    if (!m) m = LoadLibraryA(name);
-    if (!m && required) rt_log("leiasr: %s not loaded (Windows error %lu)", name, GetLastError());
+    // its own folder first for what it loads in turn: the runtime's other DLLs and its C++ runtime. Software installed
+    // since the first look is for the next start: the window may be HDR10 by now (vk_present.c leia_window).
+    const int there = vk_leia_installed() && sr_path(name, path, sizeof path);
+    if (there) m = LoadLibraryExA(path, NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
+    if (!m && required && there) rt_log("leiasr: %s not loaded (Windows error %lu)", name, GetLastError());
+    else if (!m && required) rt_log("leiasr: %s not found%s", name, vk_leia_installed() ? "" : " when the game started");
     return m;
 }
 
@@ -228,8 +233,7 @@ int vk_leia_installed(void) {
     static volatile int found = -1;
     if (found < 0) {
         char path[MAX_PATH];
-        found = sr_path("SimulatedRealityDirectX.dll", path, sizeof path) ||
-                SearchPathA(NULL, "SimulatedRealityDirectX.dll", NULL, sizeof path, path, NULL) != 0;
+        found = sr_path("SimulatedRealityDirectX.dll", path, sizeof path);
     }
     return found > 0;
 }

@@ -161,9 +161,10 @@ int vk_leia_installed(void) {   // asked once
 }
 
 static int load_runtime(void) {
-    SDL_SharedObject *so = runtime_open();
+    // One answer for the whole run (vk_present.c leia_window)
+    SDL_SharedObject *so = vk_leia_installed() ? runtime_open() : NULL;
     if (!so) {
-        rt_log("leiasr: %s", SDL_GetError());
+        rt_log("leiasr: %s", vk_leia_installed() ? SDL_GetError() : "no runtime found when the game started");
         return fail("the display's software (the LeiaSR runtime for Linux) is not installed");
     }
     SrResult (*negotiate)(uint64_t) = (SrResult (*)(uint64_t))SDL_LoadFunction(so, "srNegotiateVersion");

@@ -221,6 +221,13 @@ static int build_offscreen(void) {
     vk_queue_unlock();
     return 1;
 }
+// The window is for a LeiaSR display's weave, which is 8-bit SDR and goes into it untouched (vk_leia.c): never HDR10.
+// Only where the display's software is on this PC (one answer for the whole run, which load_sr and load_runtime go by
+// too) or its stand-in: without it the game stays flat, and keeps HDR.
+static int leia_window(void) {
+    return stereo_setting() == STEREO_LEIA && (cfg_bool("DKB_LEIASR_TEST") || vk_leia_installed());
+}
+
 static int build_swapchain(void) {
     flip_locked();   // the acquired image goes out before its swapchain is replaced
     VkCtx *c = vk_ctx();
@@ -239,8 +246,13 @@ static int build_swapchain(void) {
     if (!nf) return 0;
     // UNORM: the blit writes the bytes the game wrote (no sRGB encode). hdr = 1: HDR10 when the surface offers it.
     VkSurfaceFormatKHR sf = fmts[0];
-    g_sc_leia = stereo_setting() == STEREO_LEIA;
-    int hdr = vk_hdr_surface_format(fmts, nf, &sf), found = hdr;
+    g_sc_leia = leia_window();   // asked once: present_image compares with what this swapchain was made for
+    int hdr = !g_sc_leia && vk_hdr_surface_format(fmts, nf, &sf), found = hdr;
+    static int told;
+    if (g_sc_leia && vk_hdr_wanted() && !told) {
+        told = 1;
+        rt_log("hdr: off while stereo = leiasr: the picture woven for a LeiaSR display is SDR");
+    }
     for (uint32_t i = 0; i < nf && !found; i++)
         if (fmts[i].format == VK_FORMAT_B8G8R8A8_UNORM && fmts[i].colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR) { sf = fmts[i]; found = 1; }
     for (uint32_t i = 0; i < nf && !found; i++)
@@ -606,7 +618,7 @@ static int present_image(VkImage src, VkImage right, int stereo, VkImageLayout l
     if (cy + ch > h) ch = h - cy;
     if (!plain) gfx_window_settings_live(present_setting_live);
     const int setting = stereo_setting();
-    if (vk_hdr_wanted() && (setting == STEREO_LEIA) != g_sc_leia && !g_headless) gfx_window_mark_dirty();   // HDR off or on again
+    if (vk_hdr_wanted() && !g_headless && leia_window() != g_sc_leia) gfx_window_mark_dirty();   // HDR off or on again
     // A LeiaSR display's weaver is made and asked while the setting is on; the game draws two views once it is there
     int leia = 0;
     if (setting == STEREO_LEIA) leia = !g_sc_hdr && vk_leia_ready(g_sc_ext.width, g_sc_ext.height, g_sc_fmt);

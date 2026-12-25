@@ -981,7 +981,12 @@ static void rows_stereo(void) {
     const char *note = nullptr;
     if (mode == STEREO_LEIA && !stereo_wanted())
         note = menu_text(vk_leia_installed() ? UI_MENU_STEREO_LEIA_WAIT : UI_MENU_STEREO_LEIA_NONE);
-    opt_choice("DKB_STEREO", UI_MENU_STEREO, modes, 6, UI_MENU_STEREO_DESC, note);
+#ifdef __APPLE__
+    const int n = 5;   // LeiaSR, the last one, has no runtime for macOS (vk_leia.c)
+#else
+    const int n = 6;
+#endif
+    opt_choice("DKB_STEREO", UI_MENU_STEREO, modes, n, UI_MENU_STEREO_DESC, note);
     if (mode == STEREO_OFF) return;
     opt_slider("DKB_STEREO_DEPTH", UI_MENU_STEREO_DEPTH, 0, 300, UI_MENU_STEREO_DEPTH_DESC, 5, "%.0f %%");
     opt_slider("DKB_STEREO_LIMIT", UI_MENU_STEREO_LIMIT, 0, 300, UI_MENU_STEREO_LIMIT_DESC, 5, "%.0f %%");
@@ -1056,7 +1061,9 @@ static void tab_display(float scale) {
         if (vk_reflex2_available()) opt_toggle("DKB_REFLEX2", UI_MENU_REFLEX2, UI_MENU_REFLEX2_DESC);   // vk_reflex2.c
         rows_frame_gen();
     }
-    if (!rt_game_version && settings_section(UI_MENU_STEREO_GROUP, "stereo")) rows_stereo();
+    // 3.2.0 only (stereo.c stereo_setting), and the Metal back end draws one view
+    if (!strcmp(rt_game_target, "dkb458752") && !g_metal && settings_section(UI_MENU_STEREO_GROUP, "stereo"))
+        rows_stereo();
     if (!rt_game_version && settings_section(UI_MENU_ULTRAWIDE, "ultrawide")) {
         row_dkb_ultrawide();
         row_dkb_hud_position();

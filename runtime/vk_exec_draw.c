@@ -526,9 +526,10 @@ typedef struct DrawCtx {
         uint8_t cam, tex, nimg;
         uint32_t marked;
         const VkTexImage *img[8];
-        struct { uint64_t addr, cam; uint32_t size; int eye; uint64_t fence; int have; VkDescriptorBufferInfo bi; } b[8];
+        // upd: how many inline updates of the submission were looked at for having written into the block (upd_over)
+        struct { uint64_t addr, cam; uint32_t size, upd; int eye; uint64_t fence; int have; VkDescriptorBufferInfo bi; } b[8];
         uint32_t next;
-        struct { uint64_t grid, lists, fence; int eye, have; VkDescriptorBufferInfo bi[2]; } lights;   // eye_lights
+        struct { uint64_t grid, lists, fence; uint32_t upd; int eye, have; VkDescriptorBufferInfo bi[2]; } lights;   // eye_lights
     } ST;
     int twin_dispatch;                   // op_dispatch*: the resources being bound are a dispatch's (helpers bind only
                                          // draws, which take no twin)
@@ -2409,6 +2410,8 @@ static void limits_init(void) {
 }
 
 static int upd_read(const VkExec *ex, uint64_t a, void *out, size_t n);
+static uint32_t upd_seen(const VkExec *ex);
+static int upd_over(const VkExec *ex, uint64_t a, uint64_t n, uint32_t from);
 
 static void scaled_vp_rect(const VkExec *ex, float *x, float *y, float *w, float *h) {
     *x = 0.0f, *y = 0.0f, *w = (float)ex->pass_w, *h = (float)ex->pass_h;
@@ -2498,21 +2501,26 @@ static int eye_block(VkExec *ex, int st, int bank, const p_bind_buf *b, VkDescri
         if (c->size != 0x980 || !c->addr) return 0;
     }
     uint64_t cam = c ? c->addr : 0;
-    int have = 0;
+    // The copies are kept by address, as the blocks were before any inline update of this submission: an address an
+    // update wrote by this place of the walk holds another block (an earlier copy is not its), and is never kept.
+    const uint32_t upd = upd_seen(ex);
+    int have = 0, over = 0;
     for (int i = 0; i < 8; i++) {
         typeof(dc->ST.b[0]) *m = &dc->ST.b[i];
         if (m->addr != b->addr || m->cam != cam || m->size != size || m->eye != vk_eye || m->fence != ex->fence) continue;
+        over = upd_over(ex, b->addr, size, m->upd) || (c && upd_over(ex, cam, 0x980, m->upd));
+        if (over) break;
+        m->upd = upd;
         if (m->have) *out = m->bi;
         return m->have;
     }
-    // An address an inline update wrote holds another block at another place of the walk: never kept.
+    over = over || upd_over(ex, b->addr, size, 0) || (c && upd_over(ex, cam, 0x980, 0));
     union { float f[0x980 / 4]; uint8_t b[0x980]; } blk, cb;
-    have = vk_stereo_block_find(b->addr, size, cam, out);
-    int from = 0, keep = have == 0;
+    if (!over) have = vk_stereo_block_find(b->addr, size, cam, out);
+    const int keep = !over;
     if (!have) {
-        from = block_bytes(ex, b->addr, size, blk.b);
+        int from = block_bytes(ex, b->addr, size, blk.b);
         int from2 = c && from ? block_bytes(ex, c->addr, 0x980, cb.b) : 1;
-        keep = from != 2 && from2 != 2;
         if (!from || !from2 || !stereo_block_is_camera(kind, blk.f, c ? cb.f : NULL)) {
             have = 2;
         } else {
@@ -2526,12 +2534,11 @@ static int eye_block(VkExec *ex, int st, int bank, const p_bind_buf *b, VkDescri
         }
         if (keep) vk_stereo_block_put(b->addr, size, cam, have == 1 ? out : NULL);
         else dc->RS.volatile_ = 1;
-    } else {
-        keep = 1;
     }
     if (keep) {
         typeof(dc->ST.b[0]) *m = &dc->ST.b[dc->ST.next++ % 8];
-        m->addr = b->addr, m->cam = cam, m->size = size, m->eye = vk_eye, m->fence = ex->fence, m->have = have == 1;
+        m->addr = b->addr, m->cam = cam, m->size = size, m->upd = upd;
+        m->eye = vk_eye, m->fence = ex->fence, m->have = have == 1;
         if (have == 1) m->bi = *out;
     }
     return have == 1;
@@ -2552,19 +2559,19 @@ static int eye_lights(VkExec *ex, int st, int lists, VkDescriptorBufferInfo *out
     uint64_t low = vk_caps.sbuf_align > 16 ? vk_caps.sbuf_align - 1 : 15;
     if (!l || !l->addr || (l->addr & low)) return 0;
     typeof(dc->ST.lights) *m = &dc->ST.lights;
-    if (m->grid != g->addr || m->lists != l->addr || m->eye != vk_eye || m->fence != ex->fence) {
+    if (m->grid != g->addr || m->lists != l->addr || m->eye != vk_eye || m->fence != ex->fence ||
+        upd_over(ex, g->addr, STEREO_LIGHTS, m->upd)) {
         VkDescriptorBufferInfo bi[2] = {0};
-        int keep = 1;
+        const int keep = !upd_over(ex, g->addr, STEREO_LIGHTS, 0);   // as in eye_block
         plat_mutex_lock(&lights_lock);   // the recording threads get here together: one makes it for all
-        int have = vk_stereo_block_find(g->addr, STEREO_LIGHTS, l->addr, &bi[0]);
+        int have = keep ? vk_stereo_block_find(g->addr, STEREO_LIGHTS, l->addr, &bi[0]) : 0;
         if (have == 1) have = vk_stereo_block_find(l->addr, STEREO_LIGHT_LISTS, g->addr, &bi[1]);
         if (!have) {
             union { uint32_t u[STEREO_LIGHTS / 4]; uint8_t b[STEREO_LIGHTS]; } blk;
             VkMemSpan sp;
             uint32_t bytes = 0;
-            int from = block_bytes(ex, g->addr, STEREO_LIGHTS, blk.b);
-            keep = from != 2;
-            if (from && vk_mem_resolve(l->addr, STEREO_LIGHT_LISTS, &sp) && !nvn_gpu_only(l->addr))
+            if (block_bytes(ex, g->addr, STEREO_LIGHTS, blk.b) && vk_mem_resolve(l->addr, STEREO_LIGHT_LISTS, &sp) &&
+                !nvn_gpu_only(l->addr))
                 bytes = stereo_light_bytes(blk.u);
             have = bytes ? 1 : 2;
             if (bytes) {
@@ -2579,9 +2586,10 @@ static int eye_lights(VkExec *ex, int st, int lists, VkDescriptorBufferInfo *out
             }
         }
         plat_mutex_unlock(&lights_lock);
-        *m = (typeof(*m)){g->addr, l->addr, keep ? ex->fence : 0, vk_eye, have == 1, {bi[0], bi[1]}};
+        *m = (typeof(*m)){g->addr, l->addr, keep ? ex->fence : 0, 0, vk_eye, have == 1, {bi[0], bi[1]}};
         if (!keep) dc->RS.volatile_ = 1;
     }
+    m->upd = upd_seen(ex);
     if (m->have) *out = m->bi[lists];
     return m->have;
 }
@@ -2724,6 +2732,26 @@ static int upd_read(const VkExec *ex, uint64_t a, void *out, size_t n) {
         if (a < e->lo || a + n > e->hi) return 0;   // partly covered: memory
         memcpy(out, e->data + (a - e->lo), n);
         return 1;
+    }
+    return 0;
+}
+
+// Stereoscopic 3D's kept copies (eye_block): how many updates of this submission are noted at this place of the walk (a
+// slice: at its pass's start), and whether one of them, the first `from` left out, wrote into [a, a+n). Of more than
+// UPD_N the oldest are not known any more: when one of those counts, the answer is yes and the copy is made again.
+static uint32_t upd_seen(const VkExec *ex) {
+    DrawCtx *const dc = DC_OF(ex);
+    const UpdList *L = dc->updv ? dc->updv : &dc->UPD;
+    return L->fence == ex->fence ? L->n : 0;
+}
+static int upd_over(const VkExec *ex, uint64_t a, uint64_t n, uint32_t from) {
+    DrawCtx *const dc = DC_OF(ex);
+    const UpdList *L = dc->updv ? dc->updv : &dc->UPD;
+    const uint32_t seen = upd_seen(ex);
+    if (seen > UPD_N && from < seen - UPD_N) return 1;
+    for (uint32_t i = seen; i-- > from;) {
+        const typeof(L->u[0]) *e = &L->u[i % UPD_N];
+        if (a < e->hi && a + n > e->lo) return 1;
     }
     return 0;
 }
@@ -7302,6 +7330,7 @@ static void op_update_ub(VkExec *ex, const p_update_ub *u) {
     if (fe_ub) vk_mem_gpu_pending(u->dst, u->size), vk_fe_ub_note(u->dst, u->data, u->size);
     else note_written(ex, u->dst, u->size, sp.buffer);
     upd_note(ex, u);
+    if (VK_EYE_ANY) dc->B.res_valid = 0;   // the sets bound may hold an eye's copy of what was there (eye_block)
 }
 
 // ---- bind ops

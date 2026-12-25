@@ -334,12 +334,13 @@
 # window is no longer stretched as it used to be; stretch fills the window. Changes while the game runs take effect at
 # once.
 # aspect = fit
-# Stereoscopic 3D (Bananza): the game is drawn from two cameras, one for each eye. off (the default), sbs and ou (the two
-# pictures side by side or one over the other, squeezed into a frame of the normal shape, what most 3D TVs, projectors
-# and viewers take), sbs_full and ou_full (the same with each picture in its own shape), or leiasr (a glasses-free
-# LeiaSR display, such as Acer SpatialLabs or Samsung Odyssey 3D, with its maker's software installed; an ordinary screen
-# shows both eyes mixed or stays flat). It takes about twice the GPU time. Frame generation and the CRT filter do nothing
-# in 3D, and leiasr shows an SDR picture. These six change at once while the game runs.
+# Stereoscopic 3D (game 3.2.0 only): the game is drawn from two cameras, one for each eye. off (the default), sbs and ou
+# (the two pictures side by side or one over the other, squeezed into a frame of the normal shape, what most 3D TVs,
+# projectors and viewers take), sbs_full and ou_full (the same with each picture in its own shape), or leiasr (a
+# glasses-free LeiaSR display, such as Acer SpatialLabs or Samsung Odyssey 3D, with its maker's software installed; an
+# ordinary screen shows both eyes mixed or stays flat). It takes about twice the GPU time. Frame generation and the CRT
+# filter do nothing in 3D, and leiasr shows an SDR picture where that software is installed. These six change at once
+# while the game runs.
 # stereo = off
 # How far apart the two cameras are, 0 (flat) to 300. Above 100 is a very strong effect, with more ghosting.
 # stereo_depth = 50

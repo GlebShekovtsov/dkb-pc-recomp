@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # Window, renderer and driver entry points outside the fixture. Each stub evaluates its arguments and returns a
 # zero of the declared return type. Calls whose arguments or outcomes matter have typed implementations in the test.
 STUBS = """
-cfg_get cfg_version gfx_window_dpi gfx_window_exiting gfx_window_start
+cfg_bool cfg_get cfg_version gfx_window_dpi gfx_window_exiting gfx_window_start
 hdr_native_on hdr_trace_on menu_overlay_draw menu_overlay_frame menu_vk_release perf_gpu_timing
 perf_present_gpu plat_rmutex_lock plat_rmutex_unlock rc_vkCmdBeginRendering rc_vkCmdBlitImage rc_vkCmdClearColorImage
 rc_vkCmdCopyImageToBuffer rc_vkCmdEndRendering rc_vkCmdPipelineBarrier2 rc_vkCmdResetQueryPool rc_vkCmdWriteTimestamp
@@ -19,7 +19,7 @@ vkDestroySurfaceKHR vkDestroySwapchainKHR vkDeviceWaitIdle vkEndCommandBuffer vk
 vkResetCommandBuffer vkResetFences vk_color_record vk_color_release vk_crt_idle vk_crt_record
 vk_crt_release vk_crumb vk_device_fault_report vk_dlssg_release vk_fg_release vk_fsr3fi_release vk_fsr4fi_release vk_fsr_record
 vk_fsr_release vk_hdr_metadata vk_hdr_mid vk_hdr_off vk_hdr_record vk_hdr_release vk_hdr_surface_format
-vk_hdr_to_srgb8 vk_hdr_ui_compose vk_hdr_ui_target vk_hdr_wanted vk_init vk_leia_idle vk_leia_release vk_present_drain
+vk_hdr_to_srgb8 vk_hdr_ui_compose vk_hdr_ui_target vk_hdr_wanted vk_init vk_leia_idle vk_leia_installed vk_leia_release vk_present_drain
 vk_reflex2_record vk_smaa_record vk_smaa_release vk_stereo_out_idle vk_stereo_out_release vk_ts_pool
 vmaCreateBuffer vmaCreateImage vmaDestroyBuffer vmaDestroyImage vmaInvalidateAllocation
 wsys_minimized wsys_open wsys_surface

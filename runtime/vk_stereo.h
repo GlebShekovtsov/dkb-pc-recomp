@@ -49,6 +49,7 @@ int vk_stereo_twins(VkCommandBuffer cb);   // makes the missing right images, wi
 void vk_stereo_swap(void);                 // exchanges the eyes' images in the registry
 void vk_stereo_drop(void);                 // 3D is off: every image is one again
 int vk_stereo_own_memory(VkCommandBuffer cb);
+void vk_stereo_gone(const VkTexImage *img);   // vk_stereo.c: the image goes, or is one for both eyes again (texture lock held)
 // The two images of a texture as the present shows them; *right is VK_NULL_HANDLE when there is one for both.
 const VkTexImage *vk_stereo_eyes(const tex_t *t, VkImage *left, VkImage *right);
 void vk_stereo_log_images(void);
