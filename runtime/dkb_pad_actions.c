@@ -9,7 +9,9 @@
 //   R2: pulses while he digs a chunk out, a heavy pull while he carries it, a growing pull while he aims it, a kick
 //       when he throws it, and a knock when the ground is too hard to dig.
 // RenHDrum lets go of a preset that is not set again within half a second, so a sustained one is repeated: a game that
-// stops presenting frees the triggers by itself. RenHDrum also ends each after some seconds (Heavy load: 12).
+// stops presenting frees the triggers by itself. RenHDrum also softens each after some seconds (Heavy load: 12).
+// The third call-out, player_step through +0x300, runs each frame the player is updated. The pause menu and the map stop
+// it without starting an animation, so an effect only lasts while it keeps coming, and returns when play goes on.
 #include <stdatomic.h>
 #include <string.h>
 #include "cfg.h"
@@ -21,15 +23,20 @@
 enum { TRIG_OFF = 0, TRIG_TENSION = 1, TRIG_ABS_BRAKE = 8, TRIG_HEAVY_LOAD = 11, TRIG_IMPACT = 12, TRIG_ENGINE = 13, TRIG_KNOCK = 14 };
 enum { LEFT, RIGHT };
 #define REPEAT_NS 200000000ull   // well inside RenHDrum's 500 ms
+#define STEP_NS 250000000ull     // no player step for this long: a menu, the map or a load (hit stops are shorter)
 #define DIG_NS 1500000000ull     // longer than any dig: one cut short (a fall) starts no animation that would end it
 #define SHOT_NS 200000000ull     // a one-shot (at most 150 ms) plays out before the sustained preset is set again
 
 static const char *const strength_cfg[2] = {"DKB_TRIGGER_EFFECT_LEFT", "DKB_TRIGGER_EFFECT_RIGHT"};
 static _Atomic int hold[2];   // the sustained preset an action asks for
 static _Atomic int shot[2];   // a one-shot preset to play once
+static _Atomic uint64_t dig_end;   // when the dig going on is over at the latest; 0 when the last upper-body animation was no dig
+static _Atomic uint64_t stepped;   // the last player step
 static int actions_on, trace;
 
 static int starts(const char *s, const char *prefix) { return !strncmp(s, prefix, strlen(prefix)); }
+
+static void player_step(Cpu *c) { (void)c; stepped = kern_now_ns(); }
 
 static void body_action(Cpu *c) {
     const char *n = (const char *)(uintptr_t)c->x[1];
@@ -41,9 +48,9 @@ static void body_action(Cpu *c) {
 static void part_action(Cpu *c) {
     const char *n = (const char *)(uintptr_t)c->x[1];
     if (trace) rt_log("pad actions: part %.48s", n);
-    static int digging;   // the last upper-body animation was a dig
-    int h = TRIG_OFF, dug = digging;
-    digging = starts(n, "Shovel");
+    int h = TRIG_OFF, digging = starts(n, "Shovel");
+    uint64_t now = kern_now_ns();
+    int dug = now < atomic_exchange(&dig_end, digging ? now + DIG_NS : 0);   // each dig has its own time
     if (dug && starts(n, "PunchReflect")) shot[RIGHT] = TRIG_KNOCK;   // the ground is too hard: the dig bounces off
     else if (digging) h = TRIG_ABS_BRAKE;
     else if (starts(n, "HoldUpThrowSign")) h = TRIG_TENSION;
@@ -55,17 +62,14 @@ static void part_action(Cpu *c) {
 void dkb_pad_actions_tick(void) {
     static uint64_t next[2];
     static int sent[2];
-    static uint64_t dig_end;   // 0 while no dig is on
     if (!actions_on) return;
     uint64_t now = kern_now_ns();
-    if (hold[RIGHT] != TRIG_ABS_BRAKE) dig_end = 0;
-    else if (!dig_end) dig_end = now + DIG_NS;
-    int dig_over = dig_end && now >= dig_end;
     for (int side = 0; side < 2; side++) {
         int strength = cfg_int(strength_cfg[side]);
         strength = strength < 0 ? 0 : strength > 100 ? 100 : strength;
         int one = atomic_exchange(&shot[side], TRIG_OFF);
-        int want = strength && !(side == RIGHT && dig_over) ? hold[side] : TRIG_OFF;
+        int want = strength && now < stepped + STEP_NS ? hold[side] : TRIG_OFF;
+        if (want == TRIG_ABS_BRAKE && now >= dig_end) want = TRIG_OFF;
         if (one && strength) {
             input_hd_trigger(side, one, strength / 100.0f);
             if (trace) rt_log("pad actions: trigger %c preset %d once", side ? 'R' : 'L', one);
@@ -87,4 +91,5 @@ void dkb_pad_actions_init(void) {
     uint64_t page = (uint64_t)(uintptr_t)rt_patch_page();
     rt_register_host(page + 0x2e0, body_action);
     rt_register_host(page + 0x2f0, part_action);
+    rt_register_host(page + 0x300, player_step);
 }

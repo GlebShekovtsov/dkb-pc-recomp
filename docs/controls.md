@@ -312,7 +312,8 @@ while keeping haptic vibration and adaptive triggers. On game version 3.2.0 the 
 does (#802): L2 vibrates while he rolls; R2 pulses while he digs a chunk out, pulls heavily while he carries it, tightens
 while he aims it, kicks when he throws it and knocks when the ground is too hard to dig. `trigger_effect_left` and
 `trigger_effect_right` (`DKB_TRIGGER_EFFECT_LEFT`, `DKB_TRIGGER_EFFECT_RIGHT`, F1 > Controls, "L2 / R2 trigger effects
-(DualSense)", `0..100`, default `70`, live) set the strength of each; `0` leaves that trigger to the rumble. Details and the
+(DualSense)", `0..100`, default `70`, live) set the strength of each; `0` leaves that trigger to the rumble. The
+triggers let go in the pause menu and on the map. Details and the
 log lines are in [dkb-testing.md](dkb-testing.md#detailed-haptics-with-renhdrum-optional).
 
 On Linux a DualSense or Switch Pro Controller must be readable as a `/dev/hidraw*` device: install your

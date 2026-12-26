@@ -68,7 +68,7 @@ def main():
     check_mouse_calls(args.table)
     check_mouse_calls(args.table, 'mapstate', (0x290, 0x2a0))
     if 'dkb458752' in args.table.name:
-        check_mouse_calls(args.table, 'padactions', (0x2e0, 0x2f0))
+        check_mouse_calls(args.table, 'padactions', (0x2e0, 0x2f0, 0x300))
     source = '#include "cpu.h"\n#include "simd.h"\n#include <math.h>\n#include <stdio.h>\n' + '\n'.join(bodies)
     source += '\nvoid (*patches[])(Cpu*,void*) = {' + ','.join(f'patch{i}' for i in range(len(bodies))) + '};\n'
     source += r'''

@@ -634,7 +634,8 @@ the line `input: RenHDrum loaded (...)`, `input: RenHDrum not used (<reason>)` o
   RenHDrum's detailed haptics; `0` mutes the speaker while keeping haptic vibration and adaptive triggers.
 - On 3.2.0, effects that follow DK's animations go before the ones that follow the rumble (`runtime/dkb_pad_actions.c`,
   patch set `padactions`, #802): `trigger_effect_left` and `trigger_effect_right`, `0..100`, default `70`, live.
-  RenHDrum ends a long one by itself (the pull of a carried chunk after about 12 s) until the next action.
+  RenHDrum softens a long one by itself (the pull of a carried chunk after about 12 s). The triggers let go while the
+  player is not updated, in the pause menu and on the map.
   `DKB_PAD_ACTIONS_TRACE=1` logs every animation the player starts (`pad actions: body Rolling`, `part ShovelDown`) and
   every effect sent (`trigger R preset 8`; the numbers are `RENHDRUM_TRIG_*` in `renhdrum.h`), also without a
   controller. `DKB_PAD_ACTIONS=0` switches the set off.
