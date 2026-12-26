@@ -359,3 +359,12 @@ site hudmin main 6cce4c d000a941 b000aac1   # is Item at In (adrp of "ItemIn")
 site hudmin main 6cce50 91029421 912ccc21   # (add)
 site hudmin main 6cce68 b000aac1 d000a941   # then play ItemOut (adrp of "ItemOut")
 site hudmin main 6cce6c 912ccc21 91029421   # (add)
+
+# DK's animations by name, for the DualSense trigger effects that follow them (#802, runtime/dkb_pad_actions.c). Every
+# full-body animation of the player animator starts in main+4283d0 (x0 = the animator, x1 = the name) and every
+# upper-body one in main+74f708 (x0 = its partial player, x1 = the name). Both save LR first, so a BL after the kept mov
+# keeps the return: patch page +0x2e0 (body) and +0x2f0 (upper body). The callbacks change no register. The BL assumes
+# the patch page is at main+0x2810000 (recomp/layout.py).
+set padactions DKB_PAD_ACTIONS 1
+site padactions main 4283e8 aa0103f3 aa0103f3 948f9fbe  # mov x19, x1 in the full-body start  [3.2.0 only]
+site padactions main 74f72c aa0003f3 aa0003f3 948302f1  # mov x19, x0 in the upper-body start  [3.2.0 only]

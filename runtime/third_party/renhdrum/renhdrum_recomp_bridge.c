@@ -1626,7 +1626,13 @@ static void rh_ds_trigger_step(int slot_idx, int64_t now_us, int is_right,
                     slot->preset_active[is_right] = p11[0] != 0x05;
                     if (slot->preset_active[is_right]) memcpy(slot->preset_last[is_right], p11, 11);
                 }
-                if (in_pulse && pt == 1) {
+                /* DKB: a preset the game's actions ask for (rh_trigger_preset) goes before layer 1, which only follows the rumble. */
+                if (pt == 1 && !in_pulse && !slot->preset_active[is_right] && slot->tri_last_valid[is_right]) {
+                    memcpy(effect11, slot->tri_last[is_right], 11);
+                    changed = 1;
+                } else if (!in_pulse && slot->preset_active[is_right]) {
+                    if (pt == 1) memcpy(effect11, p11, 11), changed = 1;
+                } else if (in_pulse && pt == 1) {
                     memcpy(effect11, p11, 11);
                     changed = 1;
                 } else if (in_pulse) {

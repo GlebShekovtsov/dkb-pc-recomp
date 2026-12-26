@@ -1548,6 +1548,14 @@ void input_hd_permit(int on) {
 #endif
 }
 
+void input_hd_trigger(int side, int preset, float level) {
+#if defined(_WIN32) || defined(__linux__)
+    if (hd_is_loaded()) rh_trigger_preset(side, (uint8_t)preset, level);
+#else
+    (void)side; (void)preset; (void)level;
+#endif
+}
+
 void input_hd_set_enabled(int on) {
 #if defined(_WIN32) || defined(__linux__)
     plat_xchg32(&hd_enabled, on);
