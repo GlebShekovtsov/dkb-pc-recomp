@@ -259,6 +259,12 @@ def read_mod_patches(gen):
     return [(e['module'], e['offset'], bytes.fromhex(e['hex'])) for e in json.loads(path.read_text(encoding='utf-8'))]
 
 
+def read_mod_modules(gen):
+    """{name: sha256} of the subsdk modules mods add (installer/exefs_patch.py write_modules); none without the file."""
+    path = gen / 'mod_modules.json'
+    return json.loads(path.read_text()) if path.is_file() else {}
+
+
 def chunk_files(gen, mod):
     """The C files of one module: the chunks listed in <mod>/manifest.json, then <mod>_table.c."""
     d = gen / mod
@@ -391,7 +397,7 @@ def runtime_object(out, src):
     return out / 'obj' / 'runtime' / rel.with_suffix('.o')
 
 
-def module_glue(layout, linked, hashes, paths, version, expected=None, mod_patches=()):
+def module_glue(layout, linked, hashes, paths, version, expected=None, mod_patches=(), mod_modules=()):
     """C for build/<version>/modules.c: the layout table, the linked modules' function tables (dispatch.h), the
     expected ExeFS hashes, the mods' code patches (mod_patches: [(module, image offset, bytes)], docs/mods.md), the game version and its display name, and the default game paths (host.h). expected is the
     validated tools/data/expected-<version>.json, whose display_version names the build."""
@@ -421,6 +427,8 @@ def module_glue(layout, linked, hashes, paths, version, expected=None, mod_patch
     out += ['const RtModPatch rt_mod_patches[] = {']
     out += [f'    {{{c_string(name)}, {offset:#x}, {len(data)}, rt_mod_patch_{i}}},' for i, (name, offset, data) in enumerate(mod_patches)]
     out += ['    {0, 0, 0, 0}   // keeps the array non-empty', '};', f'const int rt_mod_patch_count = {len(mod_patches)};', '']
+    out += ['const char *const rt_mod_modules[] = {'] + [f'    {c_string(n)},' for n in sorted(mod_modules)]
+    out += ['    0   // keeps the array non-empty', '};', f'const int rt_mod_module_count = {len(mod_modules)};', '']
     for name in ('exefs', 'romfs', 'profile'):
         out.append(f'const char rt_default_{name}[] = {c_string(paths[name].as_posix())};')
     number = int(DISPLAY_VERSIONS[version].replace('.', '')) if version in DISPLAY_VERSIONS else 0   # 1.4.3 -> 143
@@ -1046,11 +1054,13 @@ def main():
     cpus = os.cpu_count() or 1
     budget = min(MEM_BUDGET, int(total_ram() * 0.8))
     jobs = args.jobs or max(1, min(cpus, budget // JOB_MEM))
+    added = read_mod_modules(gen)
+    hashes = {**hashes, **added}
     missing = [n for n in names if n not in hashes]
     if missing:
         sys.exit(f'{expected}: no exefs_sha256 for {missing}')
     write_if_changed(out / 'modules.c', module_glue(layout, linked, hashes, paths, args.version, expected_data,
-                                                    read_mod_patches(gen)))
+                                                    read_mod_patches(gen), added))
     if (paths['romfs'] / 'index.json').is_file():
         count, size, dt = romfs_index.write(paths['romfs'], out)
         print(f'romfs index: {count} files, {mib(size)}, {dt:.1f} s')

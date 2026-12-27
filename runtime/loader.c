@@ -74,13 +74,19 @@ static void hex32(const uint8_t d[32], char out[65]) {
     for (int i = 0; i < 32; i++) snprintf(out + 2 * i, 3, "%02x", d[i]);
 }
 
+bool ldr_is_mod_module(const char *name) {
+    for (int i = 0; i < rt_mod_module_count; i++)
+        if (!strcmp(rt_mod_modules[i], name)) return true;
+    return false;
+}
+
 uint8_t *ldr_read_verified(const char *dir, const char *file, size_t *len) {
     const char *want = NULL;
     for (int i = 0; i < rt_exefs_sha256_count; i++)
         if (!strcmp(rt_exefs_sha256[i].file, file)) want = rt_exefs_sha256[i].sha256;
     if (!want) rt_fatal("loader: no expected SHA-256 for %s in modules.c", file);
     char path[1024];
-    snprintf(path, sizeof path, "%s/%s", dir, file);
+    snprintf(path, sizeof path, "%s%s/%s", dir, ldr_is_mod_module(file) ? "/../mod-exefs" : "", file);
     uint8_t *p = read_file(path, len);
     if (!p) rt_fatal("loader: cannot read %s (extract the game first: tools/extract.py)", path);
     uint8_t d[32];
@@ -480,7 +486,7 @@ void ldr_load(const char *exefs_dir) {
         relocate_table(&mods[i], mods[i].jmprel, mods[i].njmprel);
         relocate_relr(&mods[i]);
         count_imports(&mods[i]);
-        mods[i].pub.ctor_flag = decode_ctor_flag(&mods[i]);
+        mods[i].pub.ctor_flag = ldr_is_mod_module(mods[i].pub.name) ? 0 : decode_ctor_flag(&mods[i]);
     }
     verify_identity();
     for (int i = 0; i < nmods; i++) seal(&mods[i]);
@@ -604,7 +610,8 @@ static const Expect expect_143[] = {
     {"sdk", {15013, 10135, 1079, 7832}, 34059, 10, 19036, 8, {8, 0, 0}, 0, 0x400, 83},
 };
 #define expect (RT_V143 ? expect_143 : RT_V111 ? expect_111 : expect_121)
-#define N_EXPECT (int)(sizeof expect_121 / sizeof *expect_121)
+// rt_game_version 0 is Bananza, which has three modules too when a mod adds one
+#define N_EXPECT (rt_game_version ? (int)(sizeof expect_121 / sizeof *expect_121) : 0)
 #else
 #define expect ((const Expect *)NULL)
 #define N_EXPECT 0
@@ -746,6 +753,7 @@ int probe_loader(void) {
                (unsigned long long)m->init, (unsigned long long)m->init_array,
                (unsigned long long)(m->init_array_size / 8), m->ctor_flag ? ldr_describe(m->ctor_flag, d, sizeof d)
                                                                          : "NOT DECODED");
+        if (ldr_is_mod_module(m->name)) continue;
         CHECK(m->init && m->init - m->base < m->text_end, "%s DT_INIT outside .text", m->name);
         CHECK(m->init_array - m->base >= mods[i].seg_off[1] && m->init_array + m->init_array_size <= m->base + m->size,
               "%s init_array outside rodata/data", m->name);

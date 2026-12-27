@@ -88,9 +88,18 @@ static void cb_module_inits(Cpu *c) {
     if (plat_cas32(&inits_done, 0, 0)) rt_fatal("boot: module constructors requested twice");
     if (rt_game_version)   // TotK: the three modules must all be there
         for (unsigned k = 0; k < sizeof inits_121 / sizeof *inits_121; k++) module_named(expected_inits[k].name);
-    // Load order (main, subsdk*, sdk), as rtld runs them. Bananza has no subsdk0.
+    // Mod modules (subsdk*) start first: main's DT_INIT makes its RELRO read-only, and a mod hooks the game by
+    // writing pointers there (vtable slots). Then main and sdk in load order. The official game has no subsdk0.
     for (int k = 0; k < ldr_count(); k++) {
         const RtLoaded *m = ldr_module(k);
+        if (!ldr_is_mod_module(m->name)) continue;   // its start-up code is the mod's own: no constructor flag
+        rt_log("boot: ENTER %s DT_INIT (mod module)", m->name);
+        if (m->init) rt_call(c, m->init, 0);
+        else rt_log("boot: %s has no DT_INIT, nothing of it runs at start", m->name);
+    }
+    for (int k = 0; k < ldr_count(); k++) {
+        const RtLoaded *m = ldr_module(k);
+        if (ldr_is_mod_module(m->name)) continue;
         uint64_t entries = m->init_array_size / 8, want = expected_entries(m->name);
         if (!m->init) rt_fatal("boot: %s has no DT_INIT", m->name);
         rt_log("boot: ENTER %s DT_INIT (%llu init_array entries)", m->name, (unsigned long long)entries);

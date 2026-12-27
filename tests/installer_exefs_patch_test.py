@@ -92,6 +92,48 @@ class ExefsPatchTest(unittest.TestCase):
     def patched_text(self, out):
         return ep.Nso((out / 'main').read_bytes()).segs[0][1]
 
+    def test_mod_adds_a_subsdk(self):
+        added = fake_nso(build_id=b'\x22' * 20 + bytes(12))
+        self.put('low', 'exefs/subsdk0', fake_nso(build_id=b'\x11' * 20 + bytes(12)))
+        self.put('high', 'atmosphere/contents/0100000000000000/exefs/subsdk0', added)
+        os.environ['DKB_MODS_ORDER'] = 'high,low'
+        self.addCleanup(os.environ.pop, 'DKB_MODS_ORDER', None)
+        self.assertIsNotNone(ep.patch_key(self.dest))
+        applied, out, rep = self.run_apply()
+        self.assertEqual(applied, [])
+        self.assertTrue((out / 'subsdk0').is_file() and (out / 'main').is_file())
+        self.assertEqual(len(rep.warnings), 1)   # low's subsdk0 loses
+        gen = Path(self.tmp.name) / 'gen'
+        gen.mkdir()
+        self.assertEqual(ep.write_modules(self.dest, gen), ['subsdk0'])
+        self.assertEqual((self.dest / 'mod-exefs' / 'subsdk0').read_bytes(), added)
+        self.assertTrue((gen / 'mod_modules.json').is_file())
+        self.assertFalse((self.exefs / 'subsdk0').exists())
+
+    def test_patch_applies_to_an_added_subsdk_but_the_loaded_copy_stays_original(self):
+        bid = b'\x22' * 20 + bytes(12)
+        added = fake_nso(build_id=bid)
+        self.put('m', 'exefs/subsdk0', added)
+        self.put('m', f'exefs/{bid.hex()}.ips', ips((0x100 + 0x200, b'ABCD')))
+        applied, out, rep = self.run_apply()
+        self.assertEqual(applied, [('subsdk0', 0x200, b'ABCD')])
+        self.assertNotEqual((out / 'subsdk0').read_bytes(), added)
+        gen = Path(self.tmp.name) / 'gen'
+        gen.mkdir()
+        ep.write_modules(self.dest, gen)
+        self.assertEqual((self.dest / 'mod-exefs' / 'subsdk0').read_bytes(), added)
+
+    def test_bad_or_disabled_subsdk_is_left_out(self):
+        self.put('bad', 'exefs/subsdk1', b'not an nso')
+        self.put('off', 'exefs/subsdk0', fake_nso())
+        os.environ['DKB_MODS_DISABLED'] = 'off'
+        self.addCleanup(os.environ.pop, 'DKB_MODS_DISABLED', None)
+        self.assertEqual(ep.mod_modules(self.dest), {})
+        gen = Path(self.tmp.name) / 'gen'
+        gen.mkdir()
+        self.assertEqual(ep.write_modules(self.dest, gen), [])
+        self.assertFalse((self.dest / 'mod-exefs').exists())
+
     def test_round_trip_without_patches(self):
         a, b = ep.Nso(self.main), ep.Nso(ep.Nso(self.main).to_bytes())
         self.assertEqual([(m, bytes(d)) for m, d in a.segs], [(m, bytes(d)) for m, d in b.segs])
