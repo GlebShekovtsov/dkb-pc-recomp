@@ -352,7 +352,7 @@ static const char *const text_en[UI_TEXT_COUNT] = {
                                  "The setup program's home screen can copy files or a whole folder into it too.\n\n"
                                  "amiibo_dir in dkb.ini names another folder.",
 
-    [UI_MENU_VOLUME] = "Volume", [UI_MENU_VOLUME_DESC] = "Adjusts the overall game volume. Set it to 0% to mute the game.", [UI_MENU_MUSIC_VOLUME] = "Music volume", [UI_MENU_MUSIC_VOLUME_DESC] = "The music alone, under the volume above. At 0 the music is off and the effects and voices stay.",
+    [UI_MENU_VOLUME] = "Volume", [UI_MENU_VOLUME_DESC] = "Adjusts the overall game volume. Set it to 0% to mute the game.\n\nRight-click '<' to mute (0%), or '>' for 100%.", [UI_MENU_MUSIC_VOLUME] = "Music volume", [UI_MENU_MUSIC_VOLUME_DESC] = "The music alone, under the volume above. At 0 the music is off and the effects and voices stay.\n\nRight-click '<' to mute (0%), or '>' for 100%.",
     [UI_MENU_AUDIO_CHANNELS] = "Audio output",
     [UI_MENU_AUDIO_CHANNELS_DESC] = "Choose Stereo or 5.1 surround. Automatic uses 5.1 when your default audio device supports at least six channels.",
     [UI_MENU_CHANNELS_AUTO] = "Automatic", [UI_MENU_CHANNELS_STEREO] = "Stereo", [UI_MENU_CHANNELS_51] = "5.1 surround",
@@ -932,7 +932,7 @@ static const char *const text_ru[UI_TEXT_COUNT] = {
                                   "когда окно теряет фокус, как на Switch при нажатии Home; прерванная так загрузка "
                                   "может остановиться насовсем.",
 
-    [UI_MENU_VOLUME] = "Громкость", [UI_MENU_VOLUME_DESC] = "Общая громкость игры.", [UI_MENU_MUSIC_VOLUME] = "Громкость музыки", [UI_MENU_MUSIC_VOLUME_DESC] = "Только музыка, в пределах общей громкости. При 0 музыка выключена, а эффекты и голоса остаются.",
+    [UI_MENU_VOLUME] = "Громкость", [UI_MENU_VOLUME_DESC] = "Общая громкость игры.\n\nНажмите правой кнопкой мыши на '<', чтобы выключить звук (0%), или на '>', чтобы установить 100%.", [UI_MENU_MUSIC_VOLUME] = "Громкость музыки", [UI_MENU_MUSIC_VOLUME_DESC] = "Только музыка, в пределах общей громкости. При 0 музыка выключена, а эффекты и голоса остаются.\n\nНажмите правой кнопкой мыши на '<', чтобы выключить музыку (0%), или на '>', чтобы установить 100%.",
     [UI_MENU_AUDIO_CHANNELS] = "Вывод звука",
     [UI_MENU_AUDIO_CHANNELS_DESC] = "Стерео или объёмный звук 5.1. Автоматически выбирается 5.1, если у устройства "
                                     "вывода по умолчанию шесть каналов или больше.",
@@ -1584,7 +1584,7 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_MENU_ASSUME_FOCUS] = "后台继续运行",
     [UI_MENU_ASSUME_FOCUS_DESC] = "使用其他窗口时让游戏继续运行。关闭后切走即暂停。\n\n在加载过程中暂停可能导致加载无法完成。",
     [UI_MENU_VOLUME] = "音量",
-    [UI_MENU_VOLUME_DESC] = "调整游戏总音量。设为 0% 即静音。", [UI_MENU_MUSIC_VOLUME] = "音乐音量", [UI_MENU_MUSIC_VOLUME_DESC] = "只调整音乐，在总音量之下。设为 0 时关闭音乐，音效和语音保留。",
+    [UI_MENU_VOLUME_DESC] = "调整游戏总音量。设为 0% 即静音。\n\n右键点击 '<' 可静音（0%），右键点击 '>' 可设为 100%。", [UI_MENU_MUSIC_VOLUME] = "音乐音量", [UI_MENU_MUSIC_VOLUME_DESC] = "只调整音乐，在总音量之下。设为 0 时关闭音乐，音效和语音保留。\n\n右键点击 '<' 可静音（0%），右键点击 '>' 可设为 100%。",
     [UI_MENU_AUDIO_CHANNELS] = "音频输出",
     [UI_MENU_AUDIO_CHANNELS_DESC] = "选择立体声或 5.1 环绕声。默认音频设备支持至少六个声道时，自动会使用 5.1。",
     [UI_MENU_CHANNELS_AUTO] = "自动",
@@ -2333,7 +2333,7 @@ static const char *const text_pt_br[UI_TEXT_COUNT] = {
                                  "A tela inicial do programa de instalação também pode copiar arquivos ou uma pasta inteira para ela.\n\n"
                                  "amiibo_dir no dkb.ini indica outra pasta.",
 
-    [UI_MENU_VOLUME] = "Volume", [UI_MENU_VOLUME_DESC] = "Ajusta o volume geral do jogo. Defina 0% para silenciar o jogo.", [UI_MENU_MUSIC_VOLUME] = "Volume da música", [UI_MENU_MUSIC_VOLUME_DESC] = "Só a música, abaixo do volume acima. Em 0 a música some e os efeitos e vozes continuam.",
+    [UI_MENU_VOLUME] = "Volume", [UI_MENU_VOLUME_DESC] = "Ajusta o volume geral do jogo. Defina 0% para silenciar o jogo.\n\nClique com o botão direito em '<' para silenciar (0%) ou em '>' para definir 100%.", [UI_MENU_MUSIC_VOLUME] = "Volume da música", [UI_MENU_MUSIC_VOLUME_DESC] = "Só a música, abaixo do volume acima. Em 0 a música some e os efeitos e vozes continuam.\n\nClique com o botão direito em '<' para silenciar (0%) ou em '>' para definir 100%.",
     [UI_MENU_AUDIO_CHANNELS] = "Saída de áudio",
     [UI_MENU_AUDIO_CHANNELS_DESC] = "Escolha Estéreo ou surround 5.1. Automático usa 5.1 quando seu dispositivo de áudio padrão tem pelo menos seis canais.",
     [UI_MENU_CHANNELS_AUTO] = "Automático", [UI_MENU_CHANNELS_STEREO] = "Estéreo", [UI_MENU_CHANNELS_51] = "Surround 5.1",
@@ -2955,7 +2955,7 @@ static const char *const text_it[UI_TEXT_COUNT] = {
                                  "Anche la schermata iniziale del setup può copiarci file o un'intera cartella.\n\n"
                                  "amiibo_dir in dkb.ini indica un'altra cartella.",
 
-    [UI_MENU_VOLUME] = "Volume", [UI_MENU_VOLUME_DESC] = "Regola il volume generale del gioco. Imposta 0% per silenziarlo.", [UI_MENU_MUSIC_VOLUME] = "Volume musica", [UI_MENU_MUSIC_VOLUME_DESC] = "Solo la musica, in base al volume qui sopra. A 0 la musica è spenta mentre effetti e voci restano.",
+    [UI_MENU_VOLUME] = "Volume", [UI_MENU_VOLUME_DESC] = "Regola il volume generale del gioco. Imposta 0% per silenziarlo.\n\nFai clic destro su '<' per silenziare (0%) o su '>' per impostarlo al 100%.", [UI_MENU_MUSIC_VOLUME] = "Volume musica", [UI_MENU_MUSIC_VOLUME_DESC] = "Solo la musica, in base al volume qui sopra. A 0 la musica è spenta mentre effetti e voci restano.\n\nFai clic destro su '<' per silenziare (0%) o su '>' per impostare il 100%.",
     [UI_MENU_AUDIO_CHANNELS] = "Uscita audio",
     [UI_MENU_AUDIO_CHANNELS_DESC] = "Scegli Stereo o surround 5.1. Automatico usa il 5.1 quando il dispositivo audio predefinito supporta almeno sei canali.",
     [UI_MENU_CHANNELS_AUTO] = "Automatico", [UI_MENU_CHANNELS_STEREO] = "Stereo", [UI_MENU_CHANNELS_51] = "Surround 5.1",
@@ -3601,7 +3601,7 @@ static const char *const text_ja[UI_TEXT_COUNT] = {
                                  "セットアッププログラムのホーム画面からも、ファイルやフォルダーごとコピーできます。\n\n"
                                  "dkb.iniのamiibo_dirで、別のフォルダーを指定できます。",
 
-    [UI_MENU_VOLUME] = "音量", [UI_MENU_VOLUME_DESC] = "ゲーム全体の音量を調整します。0%にすると消音します。", [UI_MENU_MUSIC_VOLUME] = "音楽の音量", [UI_MENU_MUSIC_VOLUME_DESC] = "上の音量の範囲内で、音楽だけの音量を調整します。0にすると音楽はオフになり、効果音と音声はそのままです。",
+    [UI_MENU_VOLUME] = "音量", [UI_MENU_VOLUME_DESC] = "ゲーム全体の音量を調整します。0%にすると消音します。\n\n'<'を右クリックすると0%（消音）、'>'を右クリックすると100%になります。", [UI_MENU_MUSIC_VOLUME] = "音楽の音量", [UI_MENU_MUSIC_VOLUME_DESC] = "上の音量の範囲内で、音楽だけの音量を調整します。0にすると音楽はオフになり、効果音と音声はそのままです。\n\n'<'を右クリックすると0%（消音）、'>'を右クリックすると100%になります。",
     [UI_MENU_AUDIO_CHANNELS] = "音声出力",
     [UI_MENU_AUDIO_CHANNELS_DESC] = "ステレオまたは5.1サラウンドを選びます。「自動」では、既定のオーディオデバイスが6チャンネル以上に対応しているときに5.1を使います。",
     [UI_MENU_CHANNELS_AUTO] = "自動", [UI_MENU_CHANNELS_STEREO] = "ステレオ", [UI_MENU_CHANNELS_51] = "5.1サラウンド",
@@ -4232,7 +4232,7 @@ static const char *const text_fr[UI_TEXT_COUNT] = {
                                  "L'écran d'accueil du programme d'installation peut aussi y copier des fichiers ou un dossier entier.\n\n"
                                  "amiibo_dir dans dkb.ini désigne un autre dossier.",
 
-    [UI_MENU_VOLUME] = "Volume", [UI_MENU_VOLUME_DESC] = "Règle le volume général du jeu. Réglez-le sur 0 % pour couper le son du jeu.", [UI_MENU_MUSIC_VOLUME] = "Volume de la musique", [UI_MENU_MUSIC_VOLUME_DESC] = "La musique seule, en plus du volume ci-dessus. À 0, la musique est coupée ; les effets et les voix restent.",
+    [UI_MENU_VOLUME] = "Volume", [UI_MENU_VOLUME_DESC] = "Règle le volume général du jeu. Réglez-le sur 0 % pour couper le son du jeu.\n\nFaites un clic droit sur '<' pour couper le son (0 %) ou sur '>' pour passer à 100 %.", [UI_MENU_MUSIC_VOLUME] = "Volume de la musique", [UI_MENU_MUSIC_VOLUME_DESC] = "La musique seule, en plus du volume ci-dessus. À 0, la musique est coupée ; les effets et les voix restent.\n\nFaites un clic droit sur '<' pour couper la musique (0 %) ou sur '>' pour passer à 100 %.",
     [UI_MENU_AUDIO_CHANNELS] = "Sortie audio",
     [UI_MENU_AUDIO_CHANNELS_DESC] = "Choisissez Stéréo ou Surround 5.1. Automatique utilise le 5.1 lorsque votre périphérique audio par défaut prend en charge au moins six canaux.",
     [UI_MENU_CHANNELS_AUTO] = "Automatique", [UI_MENU_CHANNELS_STEREO] = "Stéréo", [UI_MENU_CHANNELS_51] = "Surround 5.1",
@@ -4916,9 +4916,9 @@ static const char *const text_de[UI_TEXT_COUNT] = {
                                  "Ordner hineinkopieren.\n\n"
                                  "Mit amiibo_dir in dkb.ini legst du einen anderen Ordner fest.",
 
-    [UI_MENU_VOLUME] = "Lautstärke", [UI_MENU_VOLUME_DESC] = "Regelt die Gesamtlautstärke des Spiels. Bei 0 % ist das Spiel stumm.",
+    [UI_MENU_VOLUME] = "Lautstärke", [UI_MENU_VOLUME_DESC] = "Regelt die Gesamtlautstärke des Spiels. Bei 0 % ist das Spiel stumm.\n\nRechtsklick auf '<' schaltet stumm (0 %), Rechtsklick auf '>' stellt 100 % ein.",
     [UI_MENU_MUSIC_VOLUME] = "Musiklautstärke",
-    [UI_MENU_MUSIC_VOLUME_DESC] = "Nur die Musik, unterhalb der Lautstärke oben. Bei 0 ist die Musik aus, Effekte und Stimmen bleiben.",
+    [UI_MENU_MUSIC_VOLUME_DESC] = "Nur die Musik, unterhalb der Lautstärke oben. Bei 0 ist die Musik aus, Effekte und Stimmen bleiben.\n\nRechtsklick auf '<' schaltet die Musik stumm (0 %), Rechtsklick auf '>' stellt 100 % ein.",
     [UI_MENU_AUDIO_CHANNELS] = "Tonausgabe",
     [UI_MENU_AUDIO_CHANNELS_DESC] = "Wähle Stereo oder 5.1-Surround. „Automatisch“ nutzt 5.1, wenn dein Standard-Audiogerät "
                                     "mindestens sechs Kanäle unterstützt.",
@@ -5599,7 +5599,7 @@ static const char *const text_es[UI_TEXT_COUNT] = {
                                  "La pantalla de inicio del programa de instalación también puede copiar en ella archivos o una carpeta entera.\n\n"
                                  "amiibo_dir en dkb.ini indica otra carpeta.",
 
-    [UI_MENU_VOLUME] = "Volumen", [UI_MENU_VOLUME_DESC] = "Ajusta el volumen general del juego. Ponlo al 0% para silenciar el juego.", [UI_MENU_MUSIC_VOLUME] = "Volumen de la música", [UI_MENU_MUSIC_VOLUME_DESC] = "Solo la música, por debajo del volumen anterior. En 0 la música se apaga y los efectos y las voces se mantienen.",
+    [UI_MENU_VOLUME] = "Volumen", [UI_MENU_VOLUME_DESC] = "Ajusta el volumen general del juego. Ponlo al 0% para silenciar el juego.\n\nHaz clic derecho en '<' para silenciar (0%) o en '>' para ponerlo al 100%.", [UI_MENU_MUSIC_VOLUME] = "Volumen de la música", [UI_MENU_MUSIC_VOLUME_DESC] = "Solo la música, por debajo del volumen anterior. En 0 la música se apaga y los efectos y las voces se mantienen.\n\nHaz clic derecho en '<' para silenciar (0%) o en '>' para subir al 100%.",
     [UI_MENU_AUDIO_CHANNELS] = "Salida de audio",
     [UI_MENU_AUDIO_CHANNELS_DESC] = "Elige Estéreo o sonido envolvente 5.1. Automático usa 5.1 cuando tu dispositivo de audio predeterminado admite al menos seis canales.",
     [UI_MENU_CHANNELS_AUTO] = "Automático", [UI_MENU_CHANNELS_STEREO] = "Estéreo", [UI_MENU_CHANNELS_51] = "Envolvente 5.1",
@@ -6220,7 +6220,7 @@ static const char *const text_nl[UI_TEXT_COUNT] = {
                                  "Ook het startscherm van het installatieprogramma kan bestanden of een hele map erin kopiëren.\n\n"
                                  "amiibo_dir in dkb.ini geeft een andere map op.",
 
-    [UI_MENU_VOLUME] = "Volume", [UI_MENU_VOLUME_DESC] = "Past het totale spelvolume aan. Zet het op 0% om het spel te dempen.", [UI_MENU_MUSIC_VOLUME] = "Muziekvolume", [UI_MENU_MUSIC_VOLUME_DESC] = "Alleen de muziek, onder het volume hierboven. Bij 0 is de muziek uit en blijven de effecten en stemmen.",
+    [UI_MENU_VOLUME] = "Volume", [UI_MENU_VOLUME_DESC] = "Past het totale spelvolume aan. Zet het op 0% om het spel te dempen.\n\nKlik met de rechtermuisknop op '<' om te dempen (0%) of op '>' voor 100%.", [UI_MENU_MUSIC_VOLUME] = "Muziekvolume", [UI_MENU_MUSIC_VOLUME_DESC] = "Alleen de muziek, onder het volume hierboven. Bij 0 is de muziek uit en blijven de effecten en stemmen.\n\nKlik met de rechtermuisknop op '<' om te dempen (0%) of op '>' voor 100%.",
     [UI_MENU_AUDIO_CHANNELS] = "Audio-uitvoer",
     [UI_MENU_AUDIO_CHANNELS_DESC] = "Kies Stereo of 5.1 surround. Automatisch gebruikt 5.1 als je standaard audioapparaat minstens zes kanalen ondersteunt.",
     [UI_MENU_CHANNELS_AUTO] = "Automatisch", [UI_MENU_CHANNELS_STEREO] = "Stereo", [UI_MENU_CHANNELS_51] = "5.1 surround",
@@ -6861,9 +6861,9 @@ static const char *const text_zh_hant[UI_TEXT_COUNT] = {
                                  "安裝程式的主畫面也可以將檔案或整個資料夾複製進去。\n\n"
                                  "可在 dkb.ini 中以 amiibo_dir 指定其他資料夾。",
 
-    [UI_MENU_VOLUME] = "音量", [UI_MENU_VOLUME_DESC] = "調整遊戲的整體音量。設為 0% 可讓遊戲靜音。",
+    [UI_MENU_VOLUME] = "音量", [UI_MENU_VOLUME_DESC] = "調整遊戲的整體音量。設為 0% 可讓遊戲靜音。\n\n右鍵點擊 '<' 可靜音（0%），右鍵點擊 '>' 可設為 100%。",
     [UI_MENU_MUSIC_VOLUME] = "音樂音量",
-    [UI_MENU_MUSIC_VOLUME_DESC] = "僅調整音樂，受上方音量影響。設為 0 時音樂關閉，音效與語音仍會保留。",
+    [UI_MENU_MUSIC_VOLUME_DESC] = "僅調整音樂，受上方音量影響。設為 0 時音樂關閉，音效與語音仍會保留。\n\n右鍵點擊 '<' 可靜音（0%），右鍵點擊 '>' 可設為 100%。",
     [UI_MENU_AUDIO_CHANNELS] = "音訊輸出",
     [UI_MENU_AUDIO_CHANNELS_DESC] = "選擇立體聲或 5.1 環繞聲。自動會在你的預設音訊裝置支援至少六個聲道時使用 5.1。",
     [UI_MENU_CHANNELS_AUTO] = "自動", [UI_MENU_CHANNELS_STEREO] = "立體聲", [UI_MENU_CHANNELS_51] = "5.1 環繞聲",
@@ -7503,7 +7503,7 @@ static const char *const text_ko[UI_TEXT_COUNT] = {
                                  "설치 프로그램의 홈 화면에서도 파일이나 폴더 전체를 복사해 넣을 수 있어요.\n\n"
                                  "dkb.ini의 amiibo_dir로 다른 폴더를 지정할 수 있어요.",
 
-    [UI_MENU_VOLUME] = "음량", [UI_MENU_VOLUME_DESC] = "게임 전체 음량을 조절해요. 0%로 하면 게임이 음소거돼요.", [UI_MENU_MUSIC_VOLUME] = "음악 음량", [UI_MENU_MUSIC_VOLUME_DESC] = "위의 음량 안에서 음악만 조절해요. 0이면 음악이 꺼지고 효과음과 음성은 그대로예요.",
+    [UI_MENU_VOLUME] = "음량", [UI_MENU_VOLUME_DESC] = "게임 전체 음량을 조절해요. 0%로 하면 게임이 음소거돼요.\n\n'<'를 오른쪽 클릭하면 0%(음소거)로, '>'를 오른쪽 클릭하면 100%로 설정돼요.", [UI_MENU_MUSIC_VOLUME] = "음악 음량", [UI_MENU_MUSIC_VOLUME_DESC] = "위의 음량 안에서 음악만 조절해요. 0이면 음악이 꺼지고 효과음과 음성은 그대로예요.\n\n'<'를 오른쪽 클릭하면 0%(음소거)로, '>'를 오른쪽 클릭하면 100%로 설정돼요.",
     [UI_MENU_AUDIO_CHANNELS] = "오디오 출력",
     [UI_MENU_AUDIO_CHANNELS_DESC] = "스테레오 또는 5.1 서라운드를 선택해요. 자동은 기본 오디오 장치가 6채널 이상을 지원하면 5.1을 사용해요.",
     [UI_MENU_CHANNELS_AUTO] = "자동", [UI_MENU_CHANNELS_STEREO] = "스테레오", [UI_MENU_CHANNELS_51] = "5.1 서라운드",
@@ -8138,7 +8138,7 @@ static const char *const text_pl[UI_TEXT_COUNT] = {
                                  "Ekran główny programu instalacyjnego też potrafi skopiować do niego pliki lub cały folder.\n\n"
                                  "amiibo_dir w dkb.ini wskazuje inny folder.",
 
-    [UI_MENU_VOLUME] = "Głośność", [UI_MENU_VOLUME_DESC] = "Reguluje ogólną głośność gry. Ustaw 0%, aby wyciszyć grę.", [UI_MENU_MUSIC_VOLUME] = "Głośność muzyki", [UI_MENU_MUSIC_VOLUME_DESC] = "Sama muzyka, w ramach powyższej głośności. Przy 0 muzyka jest wyłączona, a efekty i głosy pozostają.",
+    [UI_MENU_VOLUME] = "Głośność", [UI_MENU_VOLUME_DESC] = "Reguluje ogólną głośność gry. Ustaw 0%, aby wyciszyć grę.\n\nKliknij prawym przyciskiem myszy '<', aby wyciszyć (0%), lub '>', aby ustawić 100%.", [UI_MENU_MUSIC_VOLUME] = "Głośność muzyki", [UI_MENU_MUSIC_VOLUME_DESC] = "Sama muzyka, w ramach powyższej głośności. Przy 0 muzyka jest wyłączona, a efekty i głosy pozostają.\n\nKliknij prawym przyciskiem myszy '<', aby wyciszyć (0%), lub '>', aby ustawić 100%.",
     [UI_MENU_AUDIO_CHANNELS] = "Wyjście dźwięku",
     [UI_MENU_AUDIO_CHANNELS_DESC] = "Wybierz stereo lub dźwięk przestrzenny 5.1. Automatycznie używa 5.1, gdy twoje domyślne urządzenie audio obsługuje co najmniej sześć kanałów.",
     [UI_MENU_CHANNELS_AUTO] = "Automatycznie", [UI_MENU_CHANNELS_STEREO] = "Stereo", [UI_MENU_CHANNELS_51] = "Dźwięk przestrzenny 5.1",
@@ -8769,7 +8769,7 @@ static const char *const text_th[UI_TEXT_COUNT] = {
                                  "หน้าแรกของโปรแกรมติดตั้งก็คัดลอกไฟล์หรือทั้งโฟลเดอร์เข้าไปได้เช่นกัน\n\n"
                                  "amiibo_dir ใน dkb.ini ใช้ระบุโฟลเดอร์อื่น",
 
-    [UI_MENU_VOLUME] = "ระดับเสียง", [UI_MENU_VOLUME_DESC] = "ปรับระดับเสียงรวมของเกม ตั้งเป็น 0% เพื่อปิดเสียงเกม", [UI_MENU_MUSIC_VOLUME] = "ระดับเสียงเพลง", [UI_MENU_MUSIC_VOLUME_DESC] = "เฉพาะเพลง ภายใต้ระดับเสียงด้านบน เมื่อเป็น 0 เพลงจะปิด แต่เสียงเอฟเฟกต์และเสียงพูดยังอยู่",
+    [UI_MENU_VOLUME] = "ระดับเสียง", [UI_MENU_VOLUME_DESC] = "ปรับระดับเสียงรวมของเกม ตั้งเป็น 0% เพื่อปิดเสียงเกม\n\nคลิกขวาที่ '<' เพื่อปิดเสียง (0%) หรือคลิกขวาที่ '>' เพื่อตั้งเป็น 100%", [UI_MENU_MUSIC_VOLUME] = "ระดับเสียงเพลง", [UI_MENU_MUSIC_VOLUME_DESC] = "เฉพาะเพลง ภายใต้ระดับเสียงด้านบน เมื่อเป็น 0 เพลงจะปิด แต่เสียงเอฟเฟกต์และเสียงพูดยังอยู่\n\nคลิกขวาที่ '<' เพื่อปิดเสียง (0%) หรือคลิกขวาที่ '>' เพื่อตั้งเป็น 100%",
     [UI_MENU_AUDIO_CHANNELS] = "เอาต์พุตเสียง",
     [UI_MENU_AUDIO_CHANNELS_DESC] = "เลือกสเตอริโอหรือเซอร์ราวด์ 5.1 อัตโนมัติจะใช้ 5.1 เมื่ออุปกรณ์เสียงเริ่มต้นของคุณรองรับอย่างน้อยหกช่องสัญญาณ",
     [UI_MENU_CHANNELS_AUTO] = "อัตโนมัติ", [UI_MENU_CHANNELS_STEREO] = "สเตอริโอ", [UI_MENU_CHANNELS_51] = "เซอร์ราวด์ 5.1",
