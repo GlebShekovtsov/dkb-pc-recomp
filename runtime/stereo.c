@@ -33,7 +33,7 @@
 static float sep_base(int depth) { return DEPTH_PARALLAX * (float)depth / 100.0f; }
 
 static struct {
-    int mode, swap, auto_on, depth, limit;
+    int mode, swap, auto_on, depth, limit, vignette;
     float sep, conv, zoom;       // S and C of stereo.h; zoom: how much closer both eyes look (frame_update)
     double target, spread;       // (auto) where the latest depth grid puts the screen, and the pair's spread
     int have_target;
@@ -55,6 +55,9 @@ static struct {
     int cam_cut;                 // this frame's camera came after a cut
     int vel_ok;                  // prev_vel is known: 0 for the first frame after a cut
     double nocam;                // seconds since a scene camera was seen
+    double za, zb;               // depth buffer value to view depth with the latest camera: za / (raw - zb)
+    float seen[STEREO_GRID_W * STEREO_GRID_H];   // the latest depth grid as view depths, 0 where nothing was drawn
+    int seen_w, seen_h;
 } S = {.conv = 12.0f, .spread = 1.0, .frame = ~0ull};
 
 // The replay thread and, for the camera, the slice threads of a parallel pass write S; the depth grid comes from the
@@ -68,7 +71,7 @@ _Thread_local int stereo_read_right;
 
 int stereo_mode(void) { return __atomic_load_n(&S.mode, __ATOMIC_RELAXED); }
 int stereo_swapped(void) { return __atomic_load_n(&S.swap, __ATOMIC_RELAXED); }
-int stereo_auto(void) { return __atomic_load_n(&S.auto_on, __ATOMIC_RELAXED); }
+int stereo_vignette(void) { return __atomic_load_n(&S.vignette, __ATOMIC_RELAXED); }
 
 int stereo_setting(void) {
     static const char *const name[] = {"off", "sbs", "sbs_full", "ou", "ou_full", "leiasr"};
@@ -99,22 +102,38 @@ static int clamp100(int v) { return clamp_to(v, 100); }
 // camera follows the player from some 8 to 15 units).
 static float conv_of_setting(int v) { return 2.0f * powf(10.0f, (float)v / 50.0f); }
 
+// With a fixed plane the strength alone decides how far apart the eyes are (s in stereo.h): moving the plane slides the
+// two pictures over each other and leaves every distance between two depths as it is. The strength's share of the width
+// is the far parallax with the plane at the default setting; nearer than that the far part goes deeper, up to SEP_MAX.
+#define CONV_DEFAULT 50
+#define SEP_MAX 0.3f
+
 static void frame_update(double dt) {
     int was = S.mode != STEREO_OFF;
     __atomic_store_n(&S.mode, stereo_wanted(), __ATOMIC_RELAXED);
     __atomic_store_n(&S.swap, cfg_bool("DKB_STEREO_SWAP"), __ATOMIC_RELAXED);
+    __atomic_store_n(&S.vignette, cfg_bool("DKB_STEREO_VIGNETTE"), __ATOMIC_RELAXED);
     S.depth = clamp_to(cfg_int("DKB_STEREO_DEPTH"), 300);
     S.limit = clamp_to(cfg_int("DKB_STEREO_LIMIT"), 300);
     __atomic_store_n(&S.auto_on, S.mode != STEREO_OFF && cfg_bool("DKB_STEREO_AUTO"), __ATOMIC_RELAXED);
     float base = sep_base(S.depth) * (S.limit > 50 ? (float)S.limit / 50.0f : 1.0f);
     float lim = 0.00001f * (float)S.limit * (float)S.depth;   // 100 at 50: 5 % of the width
     if (base > lim) base = lim;
+    // An eye sees S (1 - C / d) of the half width past one edge of the game's picture. The game leaves out what its own
+    // camera does not see, so that camera gets a view this much wider (dkb_wide_fov_eyes) and both eyes look as much
+    // closer: the picture keeps its framing, and its edges are full. The settings alone decide the amount, so nothing
+    // breathes with the scene's depth or at a camera cut.
+    float zoom = 1.5f * base < lim ? 1.5f * base : lim;
     if (dt < 0) dt = 0;
     if (dt > 0.25) dt = 0.25;
     if (!S.auto_on) {
         // A picture all at one depth (a film on a plane) sits at the screen whatever the fixed distance is.
-        S.conv = S.flat > 0 ? (float)S.flat : conv_of_setting(clamp100(cfg_int("DKB_STEREO_CONVERGENCE")));
-        S.sep = base;
+        const float plane = conv_of_setting(clamp100(cfg_int("DKB_STEREO_CONVERGENCE"))), own = sep_base(S.depth);
+        float sep = own * conv_of_setting(CONV_DEFAULT) / plane;
+        if (sep > SEP_MAX) sep = SEP_MAX;
+        zoom = sep > 1.5f * own ? sep : 1.5f * own;
+        S.conv = S.flat > 0 ? (float)S.flat : plane;
+        S.sep = S.flat > 0 && sep > own ? own : sep;
         S.have_target = 0, S.hold = 0;
     } else if (S.hold) {
         S.sep = 0;
@@ -140,11 +159,9 @@ static void frame_update(double dt) {
         S.sep += (float)(as * (want - (double)S.sep));
     }
     if (!(S.conv > 0.05f)) S.conv = 0.05f;
-    // An eye sees S (1 - C / d) of the half width past one edge of the game's picture, where the game draws nothing:
-    // it leaves out what its own camera does not see. Both eyes look that much closer instead, by an amount the settings
-    // alone decide, so that the picture does not breathe with the scene's depth or at a camera cut.
-    S.zoom = 1.5f * base < lim ? 1.5f * base : lim;
-    if (S.mode == STEREO_OFF) S.zoom = 0, S.have_target = 0, S.hold = 0, S.flat = 0;
+    if (S.mode == STEREO_OFF) zoom = 0, S.have_target = 0, S.hold = 0, S.flat = 0, S.seen_w = 0;
+    if (zoom != S.zoom) dkb_wide_fov_eyes(1.0f + zoom);
+    S.zoom = zoom;
     // The last camera seen holds over a quarter second without one: with the replay running behind the game, a frame
     // count may pass that no scene was drawn in, which is no cut.
     if (S.cam_ok) {
@@ -324,6 +341,141 @@ void stereo_block_patch(int kind, float *b, const float *cam, int eye) {
     }
 }
 
+// ---- screen effects
+
+int stereo_fx_of(uint64_t vs) {
+    switch (vs) {
+    case 0x0283b8fde1b1b35full: case 0x3e7d294e2207cb04ull: case 0x94a1d6463372797dull: case 0xb9ab9df5fd191ef4ull:
+    case 0x9b9b8571c349e8c0ull: case 0x07aff770f48eadfdull: case 0xbf086757eb5cdae8ull: case 0xc483e836a048a17cull:
+    case 0x6c5386c2024b3dcaull: case 0xc0462ccd9dadacedull: case 0xeaaafde9ab06b31bull: case 0xa0adc06c879a76d2ull:
+    case 0xe0a451c68f2226ddull: case 0xf3344c87150501a3ull: case 0x0b413ef62da7d134ull: case 0xa1cdc521d4eca1ecull:
+    case 0xb15ca503d894f584ull: case 0x036e3e16950c2931ull: case 0xf764c35bff479a23ull: case 0xf2a8a8505a53cd6bull:
+    case 0x0448701aba51056eull: case 0x922f9ebd2979872full: case 0x126097bc60b0957aull: case 0xdd06ff2ecd55e685ull:
+    case 0x93a2e821d2c4dac6ull: case 0x2c69aa3f8983de30ull: case 0x71326cfa2901aed2ull: case 0x809f94cb01c9480cull:
+    case 0x1d6279595fd3457dull: case 0x0b7b902e10f05197ull: case 0x3bc58c038d164fa4ull: case 0x608a12599b205dc6ull:
+    case 0x8981124b8c0e9f3aull: case 0xb8375cb98553962cull: case 0x2053466fe43a12e2ull: case 0xe187cb6e775f193cull:
+    case 0x1ae5a04a2eacbb34ull: case 0xf42f58d573c1b04aull:
+        return STEREO_FX_FLARE;
+    case 0x44342302db96bb49ull: case 0x4abdadf2dafda873ull: case 0x3ce1a2967a80a67cull: case 0xeef63abba7c6b34cull:
+        return STEREO_FX_FLARE_SEEN;
+    case 0xaf052d43c9a55cbdull: case 0x37d693716b8efe10ull: case 0xe28e3f83c0d7c9c9ull: case 0x650129271211bfd0ull:
+    case 0x21393459432eb5d2ull: case 0x3d4f0576071ab88aull: case 0x5912350ce9656a1dull: case 0x78386d664f5aa3efull:
+    case 0x5df41253b558e527ull: case 0x732fbe81001a2914ull:
+        return STEREO_FX_BLUR;
+    case 0x557c37f5e70084c6ull: return STEREO_FX_HEAT;
+    case 0x4fe09ef86164106bull: case 0x3f95186e9e322b4eull: case 0x8d8e562391636943ull:
+        return STEREO_FX_BOX;
+    case 0xdadb68d96f3e1c41ull: case 0xf5035585329a05ceull: case 0x9f6116431573dc25ull: return STEREO_FX_CLOUD;
+    default: return STEREO_FX_NONE;
+    }
+}
+
+int stereo_fx_is_vignette(uint64_t vs, uint64_t fs) { return vs == 0x50c8863c66eea8dfull || fs == 0x2362b82f5f3d0115ull; }
+
+// The view depth of what is at that place of the picture (-1 to 1, y up), from the latest depth grid: the middle one of
+// the samples around it. Infinity for the sky and before the first grid.
+static double depth_at(double x, double y) {
+    if (!S.seen_w) return INFINITY;
+    int cx = (int)floor((x + 1) * S.seen_w / 2), cy = (int)floor((1 - y) * S.seen_h / 2), n = 0;
+    double d[9];
+    for (int j = cy - 1; j <= cy + 1; j++)
+        for (int i = cx - 1; i <= cx + 1; i++) {
+            int u = i < 0 ? 0 : i >= S.seen_w ? S.seen_w - 1 : i, v = j < 0 ? 0 : j >= S.seen_h ? S.seen_h - 1 : j, at = n++;
+            double s = (double)S.seen[v * S.seen_w + u];
+            if (!(s > 0)) s = INFINITY;
+            for (; at > 0 && d[at - 1] > s; at--) d[at] = d[at - 1];
+            d[at] = s;
+        }
+    return d[4];
+}
+
+static void fx_log(int fx) {
+    if (!log_on()) return;
+    static const char *const name[] = {"", "lens flare", "lens flare's hidden part", "radial blur", "hot air", "boxes", "clouds"};
+    static uint32_t seen;
+    if (!(__atomic_fetch_or(&seen, 1u << fx, __ATOMIC_RELAXED) >> fx & 1)) rt_log("stereo: placed per eye: %s", name[fx]);
+}
+
+// Four rows of a view-projection through the scene's lens: of three axes at right angles the last is as long as the view's.
+static int is_scene_viewproj(const float *m) {
+    double l[4] = {0};
+    for (int r = 0; r < 4; r++)
+        for (int j = 0; j < 3; j++) l[r] += (double)ROW(m, r)[j] * (double)ROW(m, r)[j];
+    return fabs(l[3] - 1) <= 0.01 && l[1] > 1.4 * l[0] && l[1] <= 25 * l[0];
+}
+
+int stereo_cloud_patch(int bank, float *b, uint32_t size, int eye) {
+    if (bank == 3) {
+        if (size != 0x980 || !stereo_block_is_camera(STEREO_BLK_MAIN, b, NULL)) return 0;
+        const Eye e = eye_of(ROW(b, 7)[0], eye);
+        stereo_block_patch(STEREO_BLK_MAIN, b, NULL, eye);
+        for (int r = 11; r < 14; r++) ROW(b, r)[2] -= e.k * ROW(b, r)[0];   // as for a decal: x is d ndc tan x - k z
+        return 1;
+    }
+    if (size < 0x60 || !is_scene_viewproj(b)) return 0;   // 0-3 view-projection, 5 the camera's position
+    float *p = ROW(b, 5);
+    const float *x = ROW(b, 0), *y = ROW(b, 1), *w = ROW(b, 3);
+    const double p00 = sqrt((double)x[0] * (double)x[0] + (double)x[1] * (double)x[1] + (double)x[2] * (double)x[2]);
+    const float *const row[] = {x, y, w};
+    for (int i = 0; i < 3; i++) {   // that camera is where it is in the middle and at no distance
+        double s = (double)row[i][3], far = fabs(s);
+        for (int j = 0; j < 3; j++) s += (double)row[i][j] * (double)p[j], far += fabs((double)row[i][j] * (double)p[j]);
+        if (fabs(s) > 0.05 + 1e-4 * far) return 0;
+    }
+    const Eye e = eye_of((float)p00, eye);
+    for (int j = 0; j < 3; j++) p[j] -= e.dx * (float)((double)x[j] / p00);
+    fix_viewproj(b, &e);
+    fx_log(STEREO_FX_CLOUD);
+    return 1;
+}
+
+int stereo_fx_patch(int fx, float *b, uint32_t size, int eye) {
+    if (size < stereo_fx_bytes(fx)) return 0;
+    fx_log(fx);
+    const Eye e = eye_of(1, eye);
+    switch (fx) {
+    case STEREO_FX_FLARE:   // 1.xy the centre: the sun's place, or a share of it, so as far away as the sun
+        ROW(b, 1)[0] = ROW(b, 1)[0] * e.z + e.eS, ROW(b, 1)[1] *= e.z;
+        return 1;
+    case STEREO_FX_FLARE_SEEN: {   // 7-9 view, 10-13 projection, 15.w how far around the sun the depth is looked at
+        if (!is_scene_lens(ROW(b, 10))) return 0;
+        const Eye v = eye_of(ROW(b, 10)[0], eye);
+        fix_view(ROW(b, 7), &v), fix_proj(ROW(b, 10), &v);
+        ROW(b, 15)[3] *= v.z;
+        return 1;
+    }
+    case STEREO_FX_BLUR: {   // 0.xy the centre, 0.z its depth in clip space or -1, 1.xy the mesh's half size
+        float *c = ROW(b, 0), *s = ROW(b, 1);
+        plat_mutex_lock(&sl);
+        double d = INFINITY, k = S.za / (0.5 * (double)c[2] + 0.5 - S.zb);
+        if (c[2] > -0.9999f && S.za != 0 && k > 0) d = k;
+        else if (!(c[2] > -0.9999f)) d = depth_at((double)c[0], (double)c[1]);
+        plat_mutex_unlock(&sl);
+        const float by = e.eS * (float)(1.0 - (double)S.conv / d);
+        c[0] = c[0] * e.z + by, c[1] *= e.z;
+        // Moved aside, the mesh still has to cover what it covered.
+        const float f = e.z * (s[0] > 0.01f ? 1.0f + fabsf(by) / s[0] : 1.0f);
+        s[0] *= f, s[1] *= f;
+        return 1;
+    }
+    case STEREO_FX_HEAT: {   // 2 and 3 take the place on the screen, x times 1.z, to the noise: noise that lies far away
+        const float at = 0.5f * e.eS / e.z * ROW(b, 1)[2];
+        for (int r = 2; r < 4; r++) {
+            float *m = ROW(b, r);
+            m[0] /= e.z, m[1] /= e.z;
+            m[2] -= at * m[0] * e.z;
+        }
+        return 1;
+    }
+    case STEREO_FX_BOX: {   // 0-3 view-projection
+        if (!is_scene_viewproj(b)) return 0;
+        fix_viewproj(b, &e);
+        return 1;
+    }
+    default: return 0;
+    }
+}
+
 // ---- the light grid
 
 enum { GX = 16, GY = 10, GZ = 30, G_SLICE = 0x3030 / 4, G_COUNT = 0x3040 / 4, G_LIST = 24, G_STEP = 88, G_KINDS = 5 };
@@ -454,8 +606,9 @@ void stereo_note_camera(int kind, const float *b) {
     memcpy(S.cam_fwd, fwd, sizeof fwd);
     S.cam_lens = p[5];
     int slot = (int)(S.frame % 8);
+    S.za = 0.5 * (double)p[11], S.zb = 0.5 * (1.0 - (double)p[10]);
     cam_ring[slot].tag = S.frame, cam_ring[slot].ok = 1;
-    cam_ring[slot].a = 0.5 * (double)p[11], cam_ring[slot].b = 0.5 * (1.0 - (double)p[10]);
+    cam_ring[slot].a = S.za, cam_ring[slot].b = S.zb;
     // A cut: the camera somewhere else, looking elsewhere or through another lens from one frame to the next, or the
     // first camera after none (a loading screen). Moving along with a character or panning is a small step per frame
     // next to the distance of what it looks at.
@@ -509,6 +662,7 @@ void stereo_depth_grid(const float *z, int w, int h, uint64_t tag) {
     // depth buffer holds half of that plus a half.
     double za = cam_ring[slot].a, zb = cam_ring[slot].b, total = 0, far_w = 0;
     int n = 0;
+    S.seen_w = w, S.seen_h = h;
     for (int y = 0; y < h; y++)
         for (int x = 0; x < w; x++) {
             float raw = z[y * w + x];
@@ -516,7 +670,9 @@ void stereo_depth_grid(const float *z, int w, int h, uint64_t tag) {
             double fx = (x + 0.5) / w * 2 - 1, fy = (y + 0.5) / h * 2 - 1;
             double wt = exp(-1.2 * (fx * fx + fy * fy));
             // nothing drawn there (the sky, the clear value): not part of what is in the picture
-            if (raw == 0.0f || raw == 1.0f || !isfinite(d) || d <= 0 || d > SKY) { far_w += wt; continue; }
+            const int none = raw == 0.0f || raw == 1.0f || !isfinite(d) || d <= 0 || d > SKY;
+            S.seen[y * w + x] = none ? 0 : (float)d;
+            if (none) { far_w += wt; continue; }
             sm[n].d = (float)d, sm[n].w = (float)wt;
             total += wt;
             n++;

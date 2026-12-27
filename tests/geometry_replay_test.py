@@ -147,6 +147,10 @@ static int eye_block(VkExec *ex, int st, int bank, const p_bind_buf *b, VkDescri
 static int eye_lights(VkExec *ex, int st, int lists, VkDescriptorBufferInfo *out) {
     (void)ex; (void)st; (void)lists; (void)out; abort();   // only for a walk of an eye
 }
+static int eye_effect(VkExec *ex, int st, int bank, const p_bind_buf *b, VkDescriptorBufferInfo *out) {
+    (void)ex, (void)st, (void)bank, (void)b, (void)out;
+    abort();
+}
 static VkDescriptorBufferInfo c0_info(VkExec *ex,int st) {(void)ex;(void)st;abort();}
 // This ordinary-GS fixture must never construct a synthetic compute bank. The
 // actual guarded-storage selector below rejects GS before this provider.

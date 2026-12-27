@@ -984,9 +984,10 @@ static void rows_stereo(void) {
     opt_choice("DKB_STEREO", UI_MENU_STEREO, modes, 6, UI_MENU_STEREO_DESC, note);
     if (mode == STEREO_OFF) return;
     opt_slider("DKB_STEREO_DEPTH", UI_MENU_STEREO_DEPTH, 0, 300, UI_MENU_STEREO_DEPTH_DESC, 5, "%.0f %%");
-    opt_slider("DKB_STEREO_LIMIT", UI_MENU_STEREO_LIMIT, 0, 300, UI_MENU_STEREO_LIMIT_DESC, 5, "%.0f %%");
     opt_toggle("DKB_STEREO_AUTO", UI_MENU_STEREO_AUTO, UI_MENU_STEREO_AUTO_DESC);
-    if (!cfg_bool("DKB_STEREO_AUTO"))
+    if (cfg_bool("DKB_STEREO_AUTO"))   // with a fixed plane the strength alone sets the depth
+        opt_slider("DKB_STEREO_LIMIT", UI_MENU_STEREO_LIMIT, 0, 300, UI_MENU_STEREO_LIMIT_DESC, 5, "%.0f %%");
+    else
         opt_slider("DKB_STEREO_CONVERGENCE", UI_MENU_STEREO_CONV, 0, 100, UI_MENU_STEREO_CONV_DESC, 1, "%.0f %%");
     opt_toggle("DKB_STEREO_SWAP", UI_MENU_STEREO_SWAP, UI_MENU_STEREO_SWAP_DESC);
 }

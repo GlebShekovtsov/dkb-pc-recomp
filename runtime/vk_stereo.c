@@ -228,7 +228,7 @@ int vk_stereo_begin(VkExec *ex) {
 
 int vk_stereo_right(VkExec *ex) {
     if (!__atomic_load_n(&V.touched, __ATOMIC_RELAXED)) return 0;
-    if (stereo_auto()) grid_take(ex);
+    grid_take(ex);
     if (!vk_stereo_twins(ex->cb)) return 0;
     ex->recorded++;
     vk_stereo_swap();

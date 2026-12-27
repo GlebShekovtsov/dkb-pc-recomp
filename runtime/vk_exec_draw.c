@@ -2537,12 +2537,50 @@ static int eye_block(VkExec *ex, int st, int bank, const p_bind_buf *b, VkDescri
     return have == 1;
 }
 
+// Stereoscopic 3D: the eye's copy of a block of an effect the game places on the screen for its own camera (stereo.h
+// STEREO_FX_*): the vertex stage's c3, or for the clouds the block with their camera in any bank of the vertex and the
+// fragment stage, and the fragment stage's c3. The blocks lie in a ring that inline updates fill piece by piece, so a
+// copy starts from the memory and takes every update of this submission on top.
+static int eye_effect(VkExec *ex, int st, int bank, const p_bind_buf *b, VkDescriptorBufferInfo *out) {
+    DrawCtx *const dc = DC_OF(ex);
+    const int c3 = bank == 3 && st == NVN_STAGE_VS;
+    if (!ex->prog || !b->addr || st > NVN_STAGE_FS || b->size == STEREO_LIGHTS) return 0;
+    if (c3 && stereo_block_size_kind(3, b->size)) return 0;
+    const int fx = stereo_fx_of(stage_origin(dc, ex->prog, NVN_STAGE_VS));
+    if (!fx || (!c3 && fx != STEREO_FX_CLOUD)) return 0;
+    union { float f[0x1000 / 4]; uint8_t b[0x1000]; } blk;
+    const uint32_t size = (uint32_t)(b->size < sizeof blk ? b->size : sizeof blk);
+    const void *snap = vk_usnap_bytes(b->addr, size);
+    if (snap) {
+        memcpy(blk.b, snap, size);
+    } else {
+        VkMemSpan sp;
+        if (!vk_mem_resolve(b->addr, size, &sp)) return 0;
+        memcpy(blk.b, (const void *)(uintptr_t)b->addr, size);
+        const UpdList *L = dc->updv ? dc->updv : &dc->UPD;
+        if (L->fence == ex->fence)
+            for (uint32_t i = L->n > UPD_N ? L->n - UPD_N : 0; i < L->n; i++) {
+                const typeof(L->u[0]) *e = &L->u[i % UPD_N];
+                const uint64_t lo = e->lo > b->addr ? e->lo : b->addr, hi = e->hi < b->addr + size ? e->hi : b->addr + size;
+                if (lo < hi) memcpy(blk.b + (lo - b->addr), e->data + (lo - e->lo), hi - lo);
+            }
+    }
+    if (!(fx == STEREO_FX_CLOUD ? stereo_cloud_patch(bank, blk.f, size, vk_eye) : stereo_fx_patch(fx, blk.f, size, vk_eye))) return 0;
+    VkBuffer sb;
+    VkDeviceSize so;
+    memcpy(scratch(ex, size, &sb, &so), blk.b, size);
+    *out = (VkDescriptorBufferInfo){sb, so, size};
+    dc->RS.volatile_ = 1;   // the address holds another block at another place of the walk
+    return 1;
+}
+
 // Stereoscopic 3D: the eye's copy of the scene's light grid (stereo.h), its block (lists 0) or its lists (1). 0 for a draw
 // without the grid or with another camera than the scene's, and when the game's own buffers serve.
 DRAW_SHARED PlatMutex lights_lock DRAW_SHARED_INIT(PLAT_MUTEX_INIT);
 static int eye_lights(VkExec *ex, int st, int lists, VkDescriptorBufferInfo *out) {
     DrawCtx *const dc = DC_OF(ex);
     const p_bind_buf *g = &ex->ubo[st][7 - 3], *c = &ex->ubo[st][0], *l = NULL;
+    if (g->size != STEREO_LIGHTS && st == NVN_STAGE_FS) g = &ex->ubo[st][4 - 3];   // the lit clouds'
     if (g->size != STEREO_LIGHTS || !g->addr) return 0;
     if (c->size != 0x980 || !c->addr) c = &ex->ubo[NVN_STAGE_VS][0];
     VkDescriptorBufferInfo cam;
@@ -2664,7 +2702,9 @@ static VkDescriptorBufferInfo ubo_info(VkExec *ex, int st, int slot) {
                 }
             }
         }
-        if (VK_EYE_ANY && (slot == 7 ? eye_lights(ex, st, 0, &bi) : eye_block(ex, st, slot, b, &bi))) {
+        if (VK_EYE_ANY && (slot == 7 || (slot == 4 && b->size == STEREO_LIGHTS)
+                               ? eye_lights(ex, st, 0, &bi)
+                               : (slot <= 5 && eye_effect(ex, st, slot, b, &bi)) || eye_block(ex, st, slot, b, &bi))) {
             dc->ST.cam = 1;
             count_use(dc, VK_MCLS_SCRATCH, VK_MUSE_UBO, bi.range);
             return bi;
@@ -6208,6 +6248,9 @@ static inline int dof_post_capture(VkExec *ex, uint32_t op, const void *payload)
 #endif
 
 static int post_fx_skip(VkExec *ex) {
+    if (VK_EYE_ANY && ex->prog && !stereo_vignette() &&
+        stereo_fx_is_vignette(stage_origin(DC_OF(ex), ex->prog, NVN_STAGE_VS), stage_origin(DC_OF(ex), ex->prog, NVN_STAGE_FS)))
+        return 1;
     static int smaa = -1;
     if (smaa < 0) smaa = cfg_int("DKB_SMAA_BYPASS") > 0;
     if (!smaa || !ex->prog) return 0;
