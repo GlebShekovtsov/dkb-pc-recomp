@@ -103,6 +103,8 @@ A mod may ship `subsdk0` to `subsdk9` NSO files in any of the `exefs` folders ab
 `DT_INIT` runs before `main`'s, which makes the vtables read-only, so a mod can still hook them. Two mods with the same name: the higher priority wins. Patches apply to them by build id.
 Adding, changing or disabling one takes another setup run, and the runtime is then compiled from source.
 
+`main`'s data also stays writable while such a module is loaded, for hooks written during play.
+
 **Code hooks do not work.** The game is compiled ahead of time, so a module that rewrites `main`'s or `sdk`'s code while
 it runs (exlaunch and Skyline style mods) has no effect on what executes, and may stop the game at start when it asks
 the kernel for something the runtime lacks.

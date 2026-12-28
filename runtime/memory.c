@@ -1322,6 +1322,15 @@ static int module_data(uint64_t a, uint64_t n) {
     return off >= m->data_off && n <= m->size - off ? i : -1;
 }
 
+// A mod's module hooks the game by writing main's vtable slots, some of them during play. Those are in main's RELRO,
+// so main's data stays writable when such a module is loaded.
+static int mod_keeps_writable(const RtLoaded *m, uint32_t perm) {
+    if (perm != PERM_R || strcmp(m->name, "main")) return 0;
+    for (int i = 0; i < ldr_count(); i++)
+        if (ldr_is_mod_module(ldr_module(i)->name)) return 1;
+    return 0;
+}
+
 uint32_t mem_set_permission(uint64_t a, uint64_t n, uint32_t perm) {
     if (a & (PAGE - 1)) return R_INVALID_ADDRESS;
     if (!n || (n & (PAGE - 1))) return R_INVALID_SIZE;
@@ -1329,6 +1338,11 @@ uint32_t mem_set_permission(uint64_t a, uint64_t n, uint32_t perm) {
     int i = module_data(a, n);
     if (i < 0) return R_INVALID_STATE;
     const RtLoaded *m = ldr_module(i);
+    if (mod_keeps_writable(m, perm)) {
+        rt_log("%s data +%#llx size %#llx left writable for the mods' modules", m->name,
+               (unsigned long long)(a - m->base), (unsigned long long)n);
+        return R_OK;
+    }
     plat_mutex_lock(&lock);
     uint8_t *t = perm_table(i) + (a - m->base - m->data_off) / PAGE;
     for (uint64_t p = 0; p < n / PAGE; p++)
