@@ -123,7 +123,7 @@ def plain_destination(dest, dlls=()):
     files = (STATE, STATE + '.tmp', DEST_OWNER, DEST_OWNER + '.tmp', SAVES_OWNER, '.dkb-setup.lock', PREPARE_DONE, PREPARE_DONE + '.tmp',
              'dkb.ini', 'dkb.ini.tmp', 'totk.ini',
              'totk.ini.tmp', 'romfs-index.bin', 'seed-nvn2.bin', 'dkb' + EXE, 'dkb_xlate' + EXE, 'dkb_xlate.id', *(p.name for p in dlls))
-    for name in ('exefs', 'romfs', *WIDE_FOLDERS, *PROMPT_ARGS, *XBOX_PROMPT_ARGS, KEYBOARD_FOLDER,
+    for name in ('exefs', 'romfs', *WIDE_FOLDERS, *PROMPT_ARGS, *XBOX_PROMPT_ARGS, KEYBOARD_FOLDER, 'mod-exefs',
                  *files, *(name + '.setup-part' for name in files)):
         plain_tree(dest / name)
 
@@ -1372,7 +1372,7 @@ class Lift(Step):
     def current(self, ctx, record):
         gen = ctx.temp / 'gen'
         try:
-            for name in ('main', 'sdk', *exefs_patch.mod_modules(ctx.dest)):
+            for name in ('main', 'sdk', *exefs_patch.staged_modules(gen)):
                 m = json.loads((gen / name / 'manifest.json').read_text(encoding='utf-8'))
                 if not m['chunks'] or not all((gen / name / chunk).is_file() for chunk in m['chunks']):
                     return False
@@ -1386,7 +1386,7 @@ class Lift(Step):
         plain_outputs(ctx)
         gen.mkdir(parents=True, exist_ok=True)
         exefs, table = ctx.dest / 'exefs', ctx.layout.recomp / f"patches-{ctx.info['game']}.txt"
-        applied, added = [], []
+        applied = []
         if ctx.patch_key:
             # The lifter reads a patched copy; the installed ExeFS (and the hashes the game checks) stay the original.
             # The writes also go to gen/exefs_patches.json, which the game build bakes in for the guest memory.
@@ -1431,14 +1431,13 @@ class Compile(Step):
     def run(self, ctx):
         out = ctx.temp / 'build'
         game = ctx.info['game']
-        added = list(exefs_patch.mod_modules(ctx.dest)) if (ctx.temp / 'gen' / 'mod_modules.json').is_file() else []
+        added = exefs_patch.staged_modules(ctx.temp / 'gen')
         args = [ctx.layout.python, ctx.layout.tools / 'build_game.py', '--version', game, '--expected',
                 ctx.layout.tools / 'data' / f'expected-{game}.json', '--gen', ctx.temp / 'gen', '--out', out,
                 '--modules', ','.join(['main', *added, 'sdk']), '--exefs', ctx.dest / 'exefs', '--romfs', ctx.dest / 'romfs',
                 '--profile', ctx.dest / 'profile', '--runtime', ctx.layout.runtime, '--toolchain', ctx.layout.llvm,
                 '--ninja', ctx.layout.ninja, '--jobs', ctx.options.jobs, '--full-build', '--stage-runtime']
-        # The prebuilt runtime is sized for main and sdk (MOD_COUNT): extra modules need it compiled from source
-        lib = None if added else prebuilt_runtime(ctx.layout)
+        lib = prebuilt_runtime(ctx.layout)
         if lib:
             args += ['--runtime-lib', lib]
         if ctx.layout.deps:
@@ -1446,6 +1445,9 @@ class Compile(Step):
         if ctx.layout.sysroot:
             args += ['--sysroot', ctx.layout.sysroot]
         run_tool(ctx, self.id, args)
+        # Only now, beside the exe built with them: a failed setup keeps the old exe and the modules it loads.
+        plain_outputs(ctx)
+        exefs_patch.publish_modules(ctx.dest, ctx.temp / 'gen')
         for p in (out / ('dkb' + EXE), out / 'romfs-index.bin', *ctx.layout.dlls):
             copy_file(p, ctx.dest / p.name)
         return {'sha256': sha256(ctx.dest / ('dkb' + EXE)), 'index_sha256': sha256(ctx.dest / 'romfs-index.bin')}

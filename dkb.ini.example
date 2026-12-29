@@ -538,6 +538,9 @@
 # both. Default: unset, every mod on, in alphabetical order.
 # mods_order =
 # mods_disabled =
+# 1 runs the code mods ship as subsdk0..9 modules (docs/mods.md). It is program code with the game's rights: turn it on
+# only for mods you trust, then run setup again. Default: 0, the modules are skipped.
+# mod_code = 0
 # The extracted RomFS folder the game reads in place of romfs/romfs.bin. The setup writes it when "Use the RomFS where it
 # is" is ticked (--romfs-in-place); the folder must then stay where it is. Default: unset, the packed romfs.bin.
 # romfs_dir =

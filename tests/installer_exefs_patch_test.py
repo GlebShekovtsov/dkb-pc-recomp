@@ -92,7 +92,40 @@ class ExefsPatchTest(unittest.TestCase):
     def patched_text(self, out):
         return ep.Nso((out / 'main').read_bytes()).segs[0][1]
 
+    def mod_code_on(self):
+        os.environ['DKB_MOD_CODE'] = '1'
+        self.addCleanup(os.environ.pop, 'DKB_MOD_CODE', None)
+
+    def test_subsdk_is_skipped_unless_mod_code_is_on(self):
+        self.put('m', 'exefs/subsdk0', fake_nso())
+        self.assertIsNone(ep.patch_key(self.dest))
+        applied, out, rep = self.run_apply()
+        self.assertEqual((applied, list(out.iterdir())), ([], []))
+        self.assertEqual(len(rep.warnings), 1)
+        self.assertIn('mod_code = 1', rep.warnings[0][1]['detail'])
+        (self.dest / 'dkb.ini').write_text('[files]\nmod_code = 1\n')
+        self.assertIsNotNone(ep.patch_key(self.dest))
+        self.assertEqual(list(ep.mod_modules(self.dest)), ['subsdk0'])
+
+    def test_unreadable_or_oversized_subsdk_is_skipped_with_a_warning(self):
+        self.mod_code_on()
+        huge = bytearray(fake_nso())
+        struct.pack_into('<I', huge, 0x18, ep.MAX_MODULE_BYTES + 1)   # .text's unpacked size
+        no_mod0 = bytearray(fake_nso(compress=()))
+        no_mod0[0x100 + 0x80:0x100 + 0x84] = b'XXXX'
+        bad_dynamic = bytearray(fake_nso(compress=()))
+        struct.pack_into('<i', bad_dynamic, 0x100 + 0x84, 0x7FFFFF)   # outside the image
+        for i, data in enumerate((huge, no_mod0, bad_dynamic)):
+            self.put(f'bad{i}', f'exefs/subsdk{i}', bytes(data))
+        applied, out, rep = self.run_apply()
+        self.assertEqual(sorted(w[1]['mod'] for w in rep.warnings), ['bad0', 'bad1', 'bad2'])
+        self.assertEqual(list(out.iterdir()), [])
+        gen = Path(self.tmp.name) / 'gen'
+        gen.mkdir()
+        self.assertEqual(ep.write_modules(self.dest, gen), [])
+
     def test_mod_adds_a_subsdk(self):
+        self.mod_code_on()
         added = fake_nso(build_id=b'\x22' * 20 + bytes(12))
         self.put('low', 'exefs/subsdk0', fake_nso(build_id=b'\x11' * 20 + bytes(12)))
         self.put('high', 'atmosphere/contents/0100000000000000/exefs/subsdk0', added)
@@ -106,11 +139,14 @@ class ExefsPatchTest(unittest.TestCase):
         gen = Path(self.tmp.name) / 'gen'
         gen.mkdir()
         self.assertEqual(ep.write_modules(self.dest, gen), ['subsdk0'])
+        self.assertFalse((self.dest / 'mod-exefs').exists())   # the install gets them with the exe
+        ep.publish_modules(self.dest, gen)
         self.assertEqual((self.dest / 'mod-exefs' / 'subsdk0').read_bytes(), added)
         self.assertTrue((gen / 'mod_modules.json').is_file())
         self.assertFalse((self.exefs / 'subsdk0').exists())
 
     def test_patch_applies_to_an_added_subsdk_but_the_loaded_copy_stays_original(self):
+        self.mod_code_on()
         bid = b'\x22' * 20 + bytes(12)
         added = fake_nso(build_id=bid)
         self.put('m', 'exefs/subsdk0', added)
@@ -121,9 +157,11 @@ class ExefsPatchTest(unittest.TestCase):
         gen = Path(self.tmp.name) / 'gen'
         gen.mkdir()
         ep.write_modules(self.dest, gen)
+        ep.publish_modules(self.dest, gen)
         self.assertEqual((self.dest / 'mod-exefs' / 'subsdk0').read_bytes(), added)
 
     def test_bad_or_disabled_subsdk_is_left_out(self):
+        self.mod_code_on()
         self.put('bad', 'exefs/subsdk1', b'not an nso')
         self.put('off', 'exefs/subsdk0', fake_nso())
         os.environ['DKB_MODS_DISABLED'] = 'off'

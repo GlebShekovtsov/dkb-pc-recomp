@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "cfg.h"
 #include "host.h"
 #include "layout.h"
 #include "platform/platform.h"
@@ -47,11 +48,11 @@ typedef struct {
     uint64_t *plt_slot, *plt_stub, nplt;   // PLT stubs sorted by GOT slot (ldr_plt_stub), built on first use
     // statistics
     uint64_t kinds[K_COUNT], sym_import, sym_own;
-    uint32_t imports, import_to[MOD_COUNT], weak_unresolved, strong_unresolved;
+    uint32_t imports, import_to[RT_MAX_MODULES], weak_unresolved, strong_unresolved;
     uint32_t init_off;
 } Mod;
 
-static Mod mods[MOD_COUNT];
+static Mod mods[RT_MAX_MODULES];
 static int nmods;
 static uint64_t identity_refs, stubs;
 static int *ovr_used, *obs_used;   // per linked table entry, plus probe overrides counted separately
@@ -476,9 +477,15 @@ static void seal(Mod *m) {
 void ldr_load(const char *exefs_dir) {
     if (nmods) rt_fatal("ldr_load called twice");
     if (!mem_layout()->pool) rt_fatal("ldr_load before mem_init");
-    if (rt_layout_count > MOD_COUNT) rt_fatal("loader: %d modules in the layout", rt_layout_count);
-    for (int i = 0; i < rt_layout_count; i++) load_module(&mods[i], exefs_dir, &rt_layout[i]);
-    nmods = rt_layout_count;
+    if (rt_layout_count > RT_MAX_MODULES) rt_fatal("loader: %d modules in the layout", rt_layout_count);
+    for (int i = 0; i < rt_layout_count; i++) {
+        // A mod's module runs only with mod_code on; off, it is not even loaded, so nothing binds to its symbols.
+        if (ldr_is_mod_module(rt_layout[i].name) && !cfg_bool("DKB_MOD_CODE")) {
+            rt_log("loader: %s not loaded: mod_code is off", rt_layout[i].name);
+            continue;
+        }
+        load_module(&mods[nmods++], exefs_dir, &rt_layout[i]);
+    }
     ovr_used = calloc(hostfn_table_size(0) + 1, sizeof(int));
     obs_used = calloc(hostfn_table_size(1) + 1, sizeof(int));
     for (int i = 0; i < nmods; i++) {
@@ -591,7 +598,7 @@ uint64_t ldr_plt_stub(const char *module, const char *name) {
 typedef struct {
     const char *name;
     uint64_t kinds[K_COUNT], total, sym_import, sym_own;
-    uint32_t imports, to[MOD_COUNT], weak, init_off, init_array;
+    uint32_t imports, to[RT_MAX_MODULES], weak, init_off, init_array;
 } Expect;
 #if MOD_COUNT == 3
 static const Expect expect_121[] = {

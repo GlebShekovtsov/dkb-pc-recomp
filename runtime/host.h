@@ -311,6 +311,9 @@ extern const int rt_mod_patch_count;
 extern const char *const rt_mod_modules[];
 extern const int rt_mod_module_count;
 bool ldr_is_mod_module(const char *name);
+// The most modules a build may have: main, sdk and subsdk0..9. The runtime library is compiled before the layout is
+// known (the release ships it prebuilt), so its arrays have this size and rt_layout_count says how many there are.
+#define RT_MAX_MODULES 12
 extern const char rt_default_exefs[], rt_default_romfs[], rt_default_profile[];
 extern const int rt_game_version;                          // the game build: 111 (1.1.1), 121 (1.2.1) or 143 (1.4.3)
 extern const char rt_game_target[];                        // build target, including dkb100 and dkb458752
