@@ -71,6 +71,7 @@ _Thread_local int stereo_read_right;
 
 int stereo_mode(void) { return __atomic_load_n(&S.mode, __ATOMIC_RELAXED); }
 int stereo_swapped(void) { return __atomic_load_n(&S.swap, __ATOMIC_RELAXED); }
+float stereo_zoom(void) { return S.zoom; }
 int stereo_vignette(void) { return __atomic_load_n(&S.vignette, __ATOMIC_RELAXED); }
 
 int stereo_setting(void) {
@@ -455,7 +456,7 @@ int stereo_fx_patch(int fx, float *b, uint32_t size, int eye) {
         plat_mutex_lock(&sl);
         double d = INFINITY, k = S.za / (0.5 * (double)c[2] + 0.5 - S.zb);
         if (c[2] > -0.9999f && S.za != 0 && k > 0) d = k;
-        else if (!(c[2] > -0.9999f)) d = depth_at((double)c[0], (double)c[1]);
+        else if (!(c[2] > -0.9999f)) d = depth_at((double)(c[0] * e.z), (double)(c[1] * e.z));   // the grid is of the zoomed picture
         plat_mutex_unlock(&sl);
         const float by = e.eS * (float)(1.0 - (double)S.conv / d);
         c[0] = c[0] * e.z + by, c[1] *= e.z;

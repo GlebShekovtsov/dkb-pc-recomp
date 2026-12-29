@@ -14,6 +14,7 @@
 #include "vk.h"
 #include "vk_stereo.h"
 #include "vk_dlssg.h"
+#include "vk_leia.h"
 #include "vk_objmv.h"
 #include "platform/platform.h"
 
@@ -722,7 +723,8 @@ static int create_device(void) {
     // D3D12 shares its images and fence with (vk_dlssg.cpp). Asked for always: frame_gen_by can be changed while the
     // game runs, and the device is made once.
     // The LeiaSR displays' weaver, which is Direct3D 11's (vk_leia.c), needs the same two on every GPU.
-    vk_dlssg_device_exts(ep, ne, ext, &n_ext, EXT_MAX - 1);
+    if (g_vk.props.vendorID == 0x10de || vk_leia_installed() || cfg_bool("DKB_LEIASR_TEST"))
+        vk_dlssg_device_exts(ep, ne, ext, &n_ext, EXT_MAX - 1);
     g_vk.has_win32_share = listed(ext, n_ext, "VK_KHR_external_memory_win32") &&
                            listed(ext, n_ext, "VK_KHR_external_semaphore_win32");
     const int dlssg_interop = g_vk.props.vendorID == 0x10de && g_vk.has_win32_share;

@@ -964,6 +964,12 @@ area = "gfx"
 cmd = ["{python}", "tests/stereo_light_grid_test.py", "--cc", "{cc}", "--out", "{out}"]
 
 [[test]]
+name = "stereo-effects"
+tier = 1
+area = "gfx"
+cmd = ["{python}", "tests/stereo_effects_test.py", "--cc", "{cc}", "--out", "{out}"]
+
+[[test]]
 name = "stereo-block-memo"
 tier = 1
 area = "gfx"

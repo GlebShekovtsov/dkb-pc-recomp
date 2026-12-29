@@ -2553,24 +2553,26 @@ static int eye_effect(VkExec *ex, int st, int bank, const p_bind_buf *b, VkDescr
     const int c3 = bank == 3 && st == NVN_STAGE_VS;
     if (!ex->prog || !b->addr || st > NVN_STAGE_FS || b->size == STEREO_LIGHTS) return 0;
     if (c3 && stereo_block_size_kind(3, b->size)) return 0;
+    if (b->size > 0x1000) return 0;   // a copy cut short would read as zeros past its end
     const int fx = stereo_fx_of(stage_origin(dc, ex->prog, NVN_STAGE_VS));
     if (!fx || (!c3 && fx != STEREO_FX_CLOUD)) return 0;
     union { float f[0x1000 / 4]; uint8_t b[0x1000]; } blk;
-    const uint32_t size = (uint32_t)(b->size < sizeof blk ? b->size : sizeof blk);
+    const uint32_t size = (uint32_t)b->size;
     const void *snap = vk_usnap_bytes(b->addr, size);
     if (snap) {
         memcpy(blk.b, snap, size);
     } else {
         VkMemSpan sp;
-        if (!vk_mem_resolve(b->addr, size, &sp)) return 0;
+        if (!vk_mem_resolve(b->addr, size, &sp) || nvn_gpu_only(b->addr)) return 0;
+        const uint32_t n = upd_seen(ex);
+        if (n > UPD_N) return 0;   // the oldest updates are not known any more: the block cannot be put together
         memcpy(blk.b, (const void *)(uintptr_t)b->addr, size);
         const UpdList *L = dc->updv ? dc->updv : &dc->UPD;
-        if (L->fence == ex->fence)
-            for (uint32_t i = L->n > UPD_N ? L->n - UPD_N : 0; i < L->n; i++) {
-                const typeof(L->u[0]) *e = &L->u[i % UPD_N];
-                const uint64_t lo = e->lo > b->addr ? e->lo : b->addr, hi = e->hi < b->addr + size ? e->hi : b->addr + size;
-                if (lo < hi) memcpy(blk.b + (lo - b->addr), e->data + (lo - e->lo), hi - lo);
-            }
+        for (uint32_t i = 0; i < n; i++) {
+            const typeof(L->u[0]) *e = &L->u[i];
+            const uint64_t lo = e->lo > b->addr ? e->lo : b->addr, hi = e->hi < b->addr + size ? e->hi : b->addr + size;
+            if (lo < hi) memcpy(blk.b + (lo - b->addr), e->data + (lo - e->lo), hi - lo);
+        }
     }
     if (!(fx == STEREO_FX_CLOUD ? stereo_cloud_patch(bank, blk.f, size, vk_eye) : stereo_fx_patch(fx, blk.f, size, vk_eye))) return 0;
     VkBuffer sb;

@@ -7,6 +7,7 @@
 #include <stdlib.h>
 
 const int rt_game_version;
+const char rt_game_target[] = "dkb458752", rt_game_display[] = "3.2.0";
 static int depth = 50, limit = 50, conv = 50, automatic;
 int cfg_int(const char *k) {
     return !strcmp(k, "DKB_STEREO_DEPTH") ? depth : !strcmp(k, "DKB_STEREO_LIMIT") ? limit : !strcmp(k, "DKB_STEREO_CONVERGENCE") ? conv : 0;

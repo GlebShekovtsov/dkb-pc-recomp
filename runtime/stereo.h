@@ -39,6 +39,7 @@ int stereo_wanted(void);    // the same, but STEREO_OFF for a LeiaSR display tha
 void stereo_leia_ready(int on);   // the present path: the display's runtime can weave (vk_leia.h)
 static inline int stereo_on(void) { return stereo_mode() != STEREO_OFF; }
 int stereo_swapped(void);   // the eyes are exchanged on the way out
+float stereo_zoom(void);    // how much closer both eyes look than the game's widened camera (0 with 3D off)
 extern _Thread_local int stereo_read_right;   // a texture read of this thread takes the right eye's image (test shots)
 
 // The camera blocks of the game (Bananza 3.2.0), told by their size and contents.
