@@ -105,6 +105,9 @@ int main(void) {
     calls = pad[RIGHT].calls;
     part("ThrowFront"), run_ms(300); CHECK(pad[RIGHT].calls == calls);
     strength[RIGHT] = 500, part("HoldUp"), run_ms(32); CHECK(pad[RIGHT].preset == TRIG_HEAVY_LOAD && pad[RIGHT].level == 1.0f);
+    // an action without a name asks for nothing
+    strength[RIGHT] = 50, body("Rolling"), part("HoldUp"), run_ms(32), body(NULL), part(NULL), run_ms(32);
+    CHECK(pad[LEFT].preset == TRIG_OFF && pad[RIGHT].preset == TRIG_OFF);
     puts("pad actions ok");
     return 0;
 }
