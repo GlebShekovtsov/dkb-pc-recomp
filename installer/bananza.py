@@ -1372,7 +1372,7 @@ class Lift(Step):
     def current(self, ctx, record):
         gen = ctx.temp / 'gen'
         try:
-            for name in ('main', 'sdk'):
+            for name in ('main', 'sdk', *exefs_patch.mod_modules(ctx.dest)):
                 m = json.loads((gen / name / 'manifest.json').read_text(encoding='utf-8'))
                 if not m['chunks'] or not all((gen / name / chunk).is_file() for chunk in m['chunks']):
                     return False
@@ -1386,17 +1386,19 @@ class Lift(Step):
         plain_outputs(ctx)
         gen.mkdir(parents=True, exist_ok=True)
         exefs, table = ctx.dest / 'exefs', ctx.layout.recomp / f"patches-{ctx.info['game']}.txt"
-        applied = []
+        applied, added = [], []
         if ctx.patch_key:
             # The lifter reads a patched copy; the installed ExeFS (and the hashes the game checks) stay the original.
             # The writes also go to gen/exefs_patches.json, which the game build bakes in for the guest memory.
             patched = ctx.temp / 'exefs-patched'
             owned_dir(ctx, patched)
             applied = exefs_patch.apply(ctx.dest, exefs, patched, table, ctx.reporter)
-            if applied:
+            if applied or (patched / 'main').is_file():
                 exefs = patched
+        added = exefs_patch.write_modules(ctx.dest, gen)
         run_tool(ctx, self.id, [ctx.layout.python, ctx.layout.recomp / 'gen.py', '--exefs', exefs,
-                                 '--out', gen, '--modules', 'main,sdk', '--jobs', ctx.options.jobs,
+                                 '--out', gen, '--modules', ','.join(['main', *added, 'sdk']), '--jobs',
+                                 ctx.options.jobs,
                                  '--patches', table])
         exefs_patch.write_table(gen, applied)
         manifest = json.loads((gen / 'main' / 'manifest.json').read_text(encoding='utf-8'))
@@ -1429,12 +1431,14 @@ class Compile(Step):
     def run(self, ctx):
         out = ctx.temp / 'build'
         game = ctx.info['game']
+        added = list(exefs_patch.mod_modules(ctx.dest)) if (ctx.temp / 'gen' / 'mod_modules.json').is_file() else []
         args = [ctx.layout.python, ctx.layout.tools / 'build_game.py', '--version', game, '--expected',
                 ctx.layout.tools / 'data' / f'expected-{game}.json', '--gen', ctx.temp / 'gen', '--out', out,
-                '--modules', 'main,sdk', '--exefs', ctx.dest / 'exefs', '--romfs', ctx.dest / 'romfs',
+                '--modules', ','.join(['main', *added, 'sdk']), '--exefs', ctx.dest / 'exefs', '--romfs', ctx.dest / 'romfs',
                 '--profile', ctx.dest / 'profile', '--runtime', ctx.layout.runtime, '--toolchain', ctx.layout.llvm,
                 '--ninja', ctx.layout.ninja, '--jobs', ctx.options.jobs, '--full-build', '--stage-runtime']
-        lib = prebuilt_runtime(ctx.layout)
+        # The prebuilt runtime is sized for main and sdk (MOD_COUNT): extra modules need it compiled from source
+        lib = None if added else prebuilt_runtime(ctx.layout)
         if lib:
             args += ['--runtime-lib', lib]
         if ctx.layout.deps:

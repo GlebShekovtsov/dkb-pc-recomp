@@ -29,7 +29,8 @@ from .events import render
 HEADER = 0x100
 MODULES = ('main', 'sdk')   # the modules setup compiles (--modules of gen.py and build_game.py)
 MAX_PATCH_BYTES = 16 << 20   # a bigger patch file is skipped
-FORMAT = 'exefs-patch-2'   # part of patch_key: bump it when what a patch set builds changes
+SUBSDKS = tuple(f'subsdk{i}' for i in range(10))   # modules a mod may add
+FORMAT = 'exefs-patch-3'   # part of patch_key: bump it when what a patch set builds changes
 
 
 class PatchError(ValueError):
@@ -206,6 +207,26 @@ def patch_folders(mod):
     return out
 
 
+def mod_modules(dest, warn=None):
+    """{name: (mod, relative path, file)} of the subsdkN modules the enabled mods add, in load order. Where two mods
+    ship the same name, the one of the higher priority wins (a module is one file: there is nothing to merge)."""
+    found = {}
+    for name, mod in mods_in_priority_order(dest):
+        for d in patch_folders(mod):
+            for f in sorted(d.iterdir()):
+                key = f.name.lower()
+                if key not in SUBSDKS or not f.is_file():
+                    continue
+                rel = f.relative_to(mod).as_posix()
+                if f.stat().st_size > MAX_PATCH_BYTES or _magic(f) != b'NSO0':
+                    warn and warn(name, rel, 'not an NSO of at most 16 MiB')
+                    continue
+                if key in found and found[key][0] != name:
+                    warn and warn(found[key][0], found[key][1], f'{name} has a {key} too and has the higher priority')
+                found[key] = (name, rel, f)
+    return {k: found[k] for k in SUBSDKS if k in found}
+
+
 def patch_files(dest, warn=None):
     """[(mod, relative path, file)] of every .ips and .pchtxt of the enabled mods, in the order they apply. warn(mod, file,
     detail) hears about a file that is skipped (over MAX_PATCH_BYTES) and about a whole NSO in an exefs folder."""
@@ -221,7 +242,7 @@ def patch_files(dest, warn=None):
                         warn and warn(name, f.relative_to(mod).as_posix(), 'the file is over 16 MiB')
                     else:
                         files.append(f)
-                elif warn and re.fullmatch(r'main|sdk|rtld|subsdk\d', f.name.lower()):
+                elif warn and re.fullmatch(r'main|sdk|rtld', f.name.lower()):
                     warn(name, f.relative_to(mod).as_posix(),
                          'a whole replacement NSO is not supported; use an .ips or .pchtxt patch')
         out += [(name, f.relative_to(mod).as_posix(), f) for f in sorted(files, key=lambda f: f.as_posix().lower())]
@@ -231,7 +252,7 @@ def patch_files(dest, warn=None):
 def patch_key(dest):
     """Fingerprint of the active patch set (mods, files, contents, order), or None when there is none. A changed key
     means the C is generated and built again."""
-    files = patch_files(dest)
+    files = patch_files(dest) + list(mod_modules(dest).values())
     if not files:
         return None
     return hashlib.sha256(json.dumps([FORMAT, [(m, r, hashlib.sha256(f.read_bytes()).hexdigest())
@@ -319,14 +340,25 @@ def check_writes(nso, writes, sites):
 
 
 def apply(dest, exefs, out, table, reporter, modules=MODULES):
-    """Apply the active patches of `modules` to a copy of exefs in `out` (an empty folder) and say what happened
+    """Add the mods' subsdk modules and apply the active patches of `modules` and of those subsdks to a copy of exefs in `out` (an empty folder) and say what happened
     through reporter. Returns the writes that applied, [(module, image offset, bytes)] in order, empty when nothing did;
-    `out` is then a full ExeFS whose patched modules have uncompressed segments."""
+    `out` is then a full ExeFS whose patched modules have uncompressed segments. It is also filled when the mods only
+    add modules."""
     def skip(mod, rel, detail):
         reporter.warning('warn.dkb_exefs_patch_skipped', mod=mod, file=rel, detail=detail)
 
     files = patch_files(dest, skip)
     mods = {f.name: Nso(f.read_bytes()) for f in sorted(Path(exefs).iterdir()) if f.is_file() and _magic(f) == b'NSO0'}
+    added = mod_modules(dest, skip)
+    for name, (mod, rel, f) in list(added.items()):
+        try:
+            if (Path(exefs) / name).exists():
+                raise PatchError(f'the game has its own {name}; replacing it is not supported')
+            mods[name] = Nso(f.read_bytes())
+        except (PatchError, struct.error, ValueError, lz4_error()) as e:
+            skip(mod, rel, str(e))
+            del added[name]
+    modules = tuple(modules) + tuple(added)
     sites = table_sites(table) if table and Path(table).is_file() else {}
     changed, applied = set(), []
     for mod, rel, f in files:
@@ -358,8 +390,10 @@ def apply(dest, exefs, out, table, reporter, modules=MODULES):
         reporter.log(render(reporter.catalog, 'info.dkb_exefs_patch_applied',
                             {'mod': mod, 'file': rel, 'module': name, 'writes': len(writes),
                              'bytes': sum(len(d) for _, d in writes)}))
-    if not changed:
+    if not changed and not added:
         return []
+    for name, (mod, rel, f) in added.items():
+        (Path(out) / name).write_bytes(mods[name].to_bytes() if name in changed else f.read_bytes())
     for f in Path(exefs).iterdir():
         if f.is_file():
             if f.name in changed:
@@ -377,6 +411,37 @@ def write_table(gen, applied):
                         encoding='utf-8')
     else:
         path.unlink(missing_ok=True)
+
+
+def write_modules(dest, gen):
+    """Copy the mods' subsdk modules to <dest>/mod-exefs, where the game loads them from (the installed ExeFS stays as
+    it is), and record their SHA-256 in gen/mod_modules.json for tools/build_game.py. The copies are the unpatched files:
+    patches are baked into the game. Both go away when no mod adds a module. Returns the names."""
+    folder, path = Path(dest) / 'mod-exefs', Path(gen) / 'mod_modules.json'
+    if folder.is_symlink():   # never write or delete through a link
+        folder.unlink()
+    shutil.rmtree(folder, ignore_errors=True)
+    path.unlink(missing_ok=True)
+    hashes = {}
+    for name, (_, _, f) in mod_modules(dest).items():
+        try:
+            data = f.read_bytes()
+            Nso(data)
+        except (PatchError, struct.error, ValueError, lz4_error()):
+            continue   # apply() said why
+        if (Path(dest) / 'exefs' / name).exists():
+            continue
+        folder.mkdir(exist_ok=True)
+        (folder / name).write_bytes(data)
+        hashes[name] = hashlib.sha256(data).hexdigest()
+    if hashes:
+        path.write_text(json.dumps(hashes), encoding='utf-8')
+    return list(hashes)
+
+
+def lz4_error():
+    import lz4.block
+    return lz4.block.LZ4BlockError
 
 
 def _magic(path):

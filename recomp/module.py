@@ -83,7 +83,7 @@ class Module:
     def eh_frame_functions(self):
         """Function starts from .eh_frame_hdr's binary search table (absolute addresses)."""
         img, hdr = self.image, self.nso.eh_start
-        if not hdr or hdr >= len(img):
+        if not hdr or hdr + 4 > len(img) or img[hdr] != 1:   # no .eh_frame_hdr (version 1) there: a mod's module
             return []
         _, ptr_enc, cnt_enc, tbl_enc = img[hdr:hdr + 4]
         off = hdr + 4
@@ -106,6 +106,8 @@ class Module:
         for _, info, shndx, value, _ in self.nso.syms:
             if shndx and (info & 0xF) == 2:
                 starts.add(self.base + value)
+        if 12 in self.nso.dyn:   # DT_INIT: rtld calls it, and a mod's module may have no symbol for it
+            starts.add(self.base + self.nso.dyn[12])
         for _, typ, _, add in self.nso.relocs:
             if typ == R_AARCH64_RELATIVE:
                 starts.add(self.base + add)
