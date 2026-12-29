@@ -497,10 +497,12 @@ static const struct { const char *key, *level[5]; } PRESETS[] = {
 };
 // preset = lowspec (from evolis-game's low-spec fork, whose v1.1.0 dkb.ini these values are; not a menu row): a table of
 // its own for an integrated GPU or a weak PC, below the environment and dkb.ini like the levels. It leaves the
-// resolution, upscaler and frame rate alone. Every line is a setting of docs/dkb-lowend.md, "Low-spec options".
+// resolution, upscaler and frame rate alone. Every line is a setting of docs/dkb-lowend.md, "Low-spec options". The
+// fork's astc = gpu is left out: auto decodes on the GPU too where it must, and Intel's UHD and Iris read ASTC as it is
+// (#814).
 #define PRESET_LOWSPEC 6
 static const struct { const char *key, *value; } LOWSPEC[] = {
-    {"ASTC", "gpu"}, {"ASTC_BC", "1"}, {"TEX_UMA_HOST", "1"}, {"TEX_VRAM_PRESSURE", "72"}, {"VRAM_HEADROOM", "0"},
+    {"ASTC_BC", "1"}, {"TEX_UMA_HOST", "1"}, {"TEX_VRAM_PRESSURE", "72"}, {"VRAM_HEADROOM", "0"},
     {"SHADOW_RATE", "8"}, {"CUBEMAP_RATE", "6"}, {"REPLAY_THREADS", "2"},
 };
 static int preset = -1;   // 0 none, 1..5, PRESET_LOWSPEC; -1 until cfg_preset_resolve
