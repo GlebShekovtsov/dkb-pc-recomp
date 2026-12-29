@@ -86,7 +86,7 @@ EXE = 'dkb.exe' if WIN else 'dkb'   # DKB Recomp: not TotK's executable
 
 def host_march():
     """'x86-64-v3' when this CPU has AVX2, FMA, BMI1/2, F16C, MOVBE and LZCNT, else 'x86-64-v2' (SSE4.2; the lifted FMA
-    then falls back to libm's fma, slower). A CPU that cannot be probed keeps v3."""
+    then goes through runtime/simd_nofma.h). A CPU that cannot be probed keeps v3."""
     try:
         if WIN:
             return 'x86-64-v3' if ctypes.windll.kernel32.IsProcessorFeaturePresent(40) else 'x86-64-v2'   # PF_AVX2
@@ -1010,6 +1010,8 @@ def main():
             print(f'ignoring {args.runtime_lib}: it is built for x86-64-v3, compiling runtime/ for v2')
             args.runtime_lib = None
         GEN_FLAGS.append('-march=' + march)
+        if march.endswith('v2'):
+            GEN_FLAGS.extend(['-include', 'simd_nofma.h'])   # FMLA and FMADD without a call of the C library per lane
         RT_FLAGS.append('-march=' + march)
         # FPCR.FZ is MXCSR.DAZ on x86 (rt_fpcr_sync), so the FP compares in simd_fp.h leave the flush to the hardware.
         # Clang assumes IEEE denormals unless told otherwise and would fold `a == 0.0f` into a bit test that ignores DAZ.
