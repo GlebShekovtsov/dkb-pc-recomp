@@ -1,8 +1,9 @@
 """Run the lifted UI correction on synthetic matrices, without game data or GPU.
 
 Check the complete register state, stack restoration, untouched matrix rows (2 and 3) and
-surrounding memory, and pixel proportions at nine output shapes (16:9, wider and 16:10). This exercises
-the actual replacement words from the patch table through the portable lifter.
+surrounding memory, and pixel proportions at nine output shapes (16:9, wider and 16:10). On 3.2.0, also check that a
+layout's capture of the picture behind a pane reads the place where the pane is drawn (#760). This exercises the actual
+replacement words from the patch table through the portable lifter.
 """
 import argparse
 import re
@@ -14,6 +15,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'recomp'))
 from lifter import Lifter
+CAPTURE_STORE = 0x2d070be6   # stp s6, s2, [sp, #0x38]: a capture pane's size as a part of the 1920x1080 canvas
 # -march as tools/build_game.py sets it on x86-64; AArch64 needs none (vector extensions and fma are baseline).
 X86_MARCH = ['-march=x86-64-v3'] if platform.machine().lower() in ('amd64', 'x86_64') else []
 
@@ -45,31 +47,71 @@ def main():
     args = ap.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     lifter = Lifter(0x7000000000, simd='c')
-    bodies = []
+
+    def lift(words, pc):
+        code = []
+        for word in words:
+            if page := re.fullmatch(r'@page:x(\d+)', word):
+                code.append(f'c->x[{page[1]}] = (uintptr_t)page;')
+            else:
+                lifted = lifter.lift(int(word, 16), 0x7000000000 + pc)
+                assert lifted.kind == 'op'
+                code.append(lifted.code)
+        return '\n'.join(code)
+
+    bodies, captures = [], []
     for line in (ROOT / args.table).read_text().splitlines():
         f = line.split('#', 1)[0].split()
         if len(f) < 6 or f[:3] != ['site', 'dkbwide', 'main']:
             continue
         pc, original = int(f[3], 16), int(f[4], 16)
+        if original == CAPTURE_STORE:
+            assert f[-1] == f[4], 'the capture patch must end with its original store'
+            captures.append(lift(f[5:], pc))
         if original >> 26 != 0x25:  # BL sites supply a newly computed UI matrix.
             continue
         if f[-1] != f[4]:
             raise AssertionError('UI patch must preserve its original final call')
-        code = []
-        for word in f[5:-1]:
-            if word == '@page:x8':
-                code.append('c->x[8] = (uintptr_t)page;')
-            else:
-                lifted = lifter.lift(int(word, 16), 0x7000000000 + pc)
-                assert lifted.kind == 'op'
-                code.append(lifted.code)
-        bodies.append('void patch%d(Cpu *c, void *page) {\n%s\n}' % (len(bodies), '\n'.join(code)))
+        bodies.append('void patch%d(Cpu *c, void *page) {\n%s\n}' % (len(bodies), lift(f[5:-1], pc)))
     assert len(bodies) == 4
+    assert len(captures) == (args.table.name == 'patches-dkb458752.txt')   # found on 3.2.0 only
     check_mouse_calls(args.table)
     check_mouse_calls(args.table, 'mapstate', (0x290, 0x2a0))
     source = '#include "cpu.h"\n#include "simd.h"\n#include <math.h>\n#include <stdio.h>\n' + '\n'.join(bodies)
     source += '\nvoid (*patches[])(Cpu*,void*) = {' + ','.join(f'patch{i}' for i in range(len(bodies))) + '};\n'
+    source += '#define CAPTURES %d\nvoid capture(Cpu *c, void *page) {\n%s\n}\n' % (len(captures), '\n'.join(captures))
     source += r'''
+// The capture patch, on panes of a size and position in the canvas: the wardrobe's two strips, a strip of the canvas's
+// width, a small HUD pane, and the full canvas and a wider one, which keep the whole screen.
+static unsigned check_capture(const unsigned size[2], const unsigned char *page, float hud_x, float hud_y) {
+    const float panes[][4] = {{900,60,-505,360},{900,100,-505,-165},{1920,60,0,300},{41,54,806,153},{1920,1080,0,0},{2230,1080,0,0}};
+    unsigned errors = 0;
+    for (unsigned i=0;i<sizeof panes/sizeof *panes;i++) {
+        const float *p=panes[i], part[2]={p[0]/1920,p[1]/1080};
+        _Alignas(16) unsigned char stack[256];
+        memset(stack,0xa5,sizeof stack);
+        Cpu c={0};
+        for (unsigned k=0;k<32;k++) {c.x[k]=0x123456789abcdef0ull+k;c.v[k]=(__uint128_t)c.x[k]<<64|~c.x[k];}
+        c.v[6]=0, c.v[2]=0;
+        memcpy(&c.v[6],&part[0],4), memcpy(&c.v[2],&part[1],4);
+        c.sp=(uintptr_t)stack, c.nzcv=0xa0000000;
+        Cpu saved=c;
+        capture(&c,(void *)page);
+        float got[2];
+        memcpy(got,stack+0x38,8);
+        int whole=p[0]>=1920 && p[1]>=1080;
+        for (int a=0;a<2;a++) for (int e=-1;e<=1;e+=2) {
+            // the copy's texture coordinate at the pane's edge, and where the narrowed projection draws that edge
+            double uv=0.5+(0.5*e+p[2+a]/p[a])*got[a], at=0.5+(p[2+a]+0.5*e*p[a])/(a?1080:1920)/(whole?1:a?hud_y:hud_x);
+            errors += !(fabs(uv-at)*size[a]<0.01);   // pixels
+        }
+        for (unsigned k=0;k<sizeof stack;k++) errors += (k<0x38 || k>=0x40) && stack[k]!=0xa5;
+        errors += c.sp!=saved.sp || c.nzcv!=saved.nzcv;
+        for (unsigned k=0;k<32;k++)   // only the registers the call after the store does not take
+            errors += (k!=10 && c.x[k]!=saved.x[k]) || (!(k>=2 && k<=7) && c.v[k]!=saved.v[k]);
+    }
+    return errors;
+}
 int main(void) {
     unsigned errors = 0;
     const unsigned sizes[][2] = {{2880,1620},{3440,1440},{2560,1080},{3840,1600},{5120,1440},{7680,2160},{1920,1200},{2560,1600},{1680,1050}};
@@ -95,6 +137,7 @@ int main(void) {
         memcpy(page+0x10c,&poison,4);
         memcpy(page+0x114,&hud_x,4);
         memcpy(page+0x11c,&hud_y,4);
+        if (CAPTURES && !p && !canvas && !trial) errors += check_capture(sizes[r],page,hud_x,hud_y);
         if (p!=0 || canvas==0)
             for (unsigned i=0;i<4;i++) wanted.matrix[i]/=hud_x, wanted.matrix[4+i]/=hud_y;
         memset(stack,0xa5,sizeof stack);

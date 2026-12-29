@@ -96,6 +96,16 @@ site dkbwide main 45f9dc 97f1464e adbf47f0 f81f0fe8 @page:x8 3dc00030 bd411511 4
 site dkbwide main 803c94 97e2b5a0 adbf47f0 f81f0fe8 @page:x8 3dc00030 bd411511 4e040631 6e31fe10 3d800030 3dc00430 bd411d11 4e040631 6e31fe10 3d800430 f84107e8 acc147f0 97e2b5a0  # 1.0.0 7ec2ec
 site dkbwide main 170e2f4 97a68c08 adbf47f0 f81f0fe8 @page:x8 3dc00030 bd411511 4e040631 6e31fe10 3d800030 3dc00430 bd411d11 4e040631 6e31fe10 3d800430 f84107e8 acc147f0 97a68c08  # 1.0.0 15209d4
 
+# A layout's capture of the picture behind a pane (user data DynamicCaptureOn) copies the screen into a texture of the
+# pane's size: the wardrobe takes the strips above and below its item list that way and draws them back over the list's
+# ends, so entries scroll out under them (#760). The copy's texture coordinates are 0.5 + (corner + position / size) *
+# (size / 1920x1080), so they take the 1920x1080 canvas for the whole screen, while the UI sites above keep it in a
+# centred 16:9 area. Here size / 1920x1080 (s6, s2) goes to the copy's constants: divided by the same two divisors, page
+# +0x114 and +0x11c, it scales the source about the screen's centre as the projection does the panes. A pane of the
+# full 1920x1080 or more keeps the whole screen (tools/dkb_wide_layout.py widens the panes that show those captures).
+# v3 to v5, v7 and x10 are free here: the call to main+30cb64 that follows takes none of them.
+site dkbwide main 30bd98 2d070be6 @page:x10 bd411544 bd411d45 1e2e1003 1e2278c7 7e23e4e7 6ea71c64 6ea71c65 1e2418c6 1e251842 2d070be6  # stp s6, s2, [sp, #0x38]  [3.2.0 only]
+
 # Vert+ for displays taller than 16:9 (runtime/dkb_wide.c vert_plus, set on only for them). The camera's projection
 # update turns the vertical field of view in degrees (CameraPoseUpdater +0x104) into radians with this fmul, then
 # derives its half-angle sine, cosine and tangent and the frustum from s10. After the fmul a BL to patch page +0x270
