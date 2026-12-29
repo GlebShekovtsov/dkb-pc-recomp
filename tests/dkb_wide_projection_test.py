@@ -1,7 +1,7 @@
 """Run the lifted UI correction on synthetic matrices, without game data or GPU.
 
 Check the complete register state, stack restoration, untouched matrix rows (2 and 3) and
-surrounding memory, and pixel proportions at nine output shapes (16:9, wider and 16:10). On 3.2.0, also check that a
+surrounding memory, and pixel proportions at nine output shapes (16:9, wider and 16:10). Also check that a
 layout's capture of the picture behind a pane reads the place where the pane is drawn (#760). This exercises the actual
 replacement words from the patch table through the portable lifter.
 """
@@ -74,14 +74,14 @@ def main():
             raise AssertionError('UI patch must preserve its original final call')
         bodies.append('void patch%d(Cpu *c, void *page) {\n%s\n}' % (len(bodies), lift(f[5:-1], pc)))
     assert len(bodies) == 4
-    assert len(captures) == (args.table.name == 'patches-dkb458752.txt')   # found on 3.2.0 only
+    assert len(captures) == 1
     check_mouse_calls(args.table)
     check_mouse_calls(args.table, 'mapstate', (0x290, 0x2a0))
     if 'dkb458752' in args.table.name:
         check_mouse_calls(args.table, 'padactions', (0x2e0, 0x2f0, 0x300))
     source = '#include "cpu.h"\n#include "simd.h"\n#include <math.h>\n#include <stdio.h>\n' + '\n'.join(bodies)
     source += '\nvoid (*patches[])(Cpu*,void*) = {' + ','.join(f'patch{i}' for i in range(len(bodies))) + '};\n'
-    source += '#define CAPTURES %d\nvoid capture(Cpu *c, void *page) {\n%s\n}\n' % (len(captures), '\n'.join(captures))
+    source += 'void capture(Cpu *c, void *page) {\n%s\n}\n' % captures[0]
     source += r'''
 // The capture patch, on panes of a size and position in the canvas: the wardrobe's two strips, a strip of the canvas's
 // width, a small HUD pane, and the full canvas and a wider one, which keep the whole screen.
@@ -139,7 +139,7 @@ int main(void) {
         memcpy(page+0x10c,&poison,4);
         memcpy(page+0x114,&hud_x,4);
         memcpy(page+0x11c,&hud_y,4);
-        if (CAPTURES && !p && !canvas && !trial) errors += check_capture(sizes[r],page,hud_x,hud_y);
+        if (!p && !canvas && !trial) errors += check_capture(sizes[r],page,hud_x,hud_y);
         if (p!=0 || canvas==0)
             for (unsigned i=0;i<4;i++) wanted.matrix[i]/=hud_x, wanted.matrix[4+i]/=hud_y;
         memset(stack,0xa5,sizeof stack);
