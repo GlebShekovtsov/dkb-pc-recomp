@@ -36,17 +36,21 @@ static int actions_on, trace;
 
 static int starts(const char *s, const char *prefix) { return !strncmp(s, prefix, strlen(prefix)); }
 
+// The animation's name, in x1 at both call-outs. The game takes an action without one (its own code tests the name for
+// null before it uses it), so here it is an action that asks for nothing.
+static const char *action_name(const Cpu *c) { return c->x[1] ? (const char *)(uintptr_t)c->x[1] : ""; }
+
 static void player_step(Cpu *c) { (void)c; stepped = kern_now_ns(); }
 
 static void body_action(Cpu *c) {
-    const char *n = (const char *)(uintptr_t)c->x[1];
+    const char *n = action_name(c);
     if (trace) rt_log("pad actions: body %.48s", n);
     // RollingStart, Rolling, Rolling2.., RollingLast; RollingEnd and every other animation end the roll.
     hold[LEFT] = starts(n, "Rolling") && !starts(n, "RollingEnd") && !starts(n, "RollingDamage") ? TRIG_ENGINE : TRIG_OFF;
 }
 
 static void part_action(Cpu *c) {
-    const char *n = (const char *)(uintptr_t)c->x[1];
+    const char *n = action_name(c);
     if (trace) rt_log("pad actions: part %.48s", n);
     int h = TRIG_OFF, digging = starts(n, "Shovel");
     uint64_t now = kern_now_ns();

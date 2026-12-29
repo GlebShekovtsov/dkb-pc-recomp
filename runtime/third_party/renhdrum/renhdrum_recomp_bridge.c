@@ -1646,12 +1646,12 @@ static void rh_ds_trigger_step(int slot_idx, int64_t now_us, int is_right,
                     memcpy(effect11, slot->preset_active[is_right] ? slot->preset_last[is_right] : OFF_EFFECT11, 11);
                     changed = 1;
                 }
-                /* The pulse is over: give the trigger back to layer 1 if it has an effect, else the running preset, else Off. */
+                /* DKB: the pulse is over: give the trigger back to the running preset, else to layer 1 if it has an effect, else Off. */
                 if (slot->pulse_until_ms[is_right] && !in_pulse) {
                     slot->pulse_until_ms[is_right] = 0;
                     if (!changed) {
-                        memcpy(effect11, slot->tri_last_valid[is_right] ? slot->tri_last[is_right]
-                                         : slot->preset_active[is_right] ? slot->preset_last[is_right] : OFF_EFFECT11, 11);
+                        memcpy(effect11, slot->preset_active[is_right] ? slot->preset_last[is_right]
+                                         : slot->tri_last_valid[is_right] ? slot->tri_last[is_right] : OFF_EFFECT11, 11);
                         changed = 1;
                     }
                 }
