@@ -96,6 +96,13 @@ area = "installer"
 cmd = ["{python}", "tests/installer_exefs_patch_test.py"]
 
 [[test]]
+name = "setup-dotnet"
+tier = 0
+area = "installer"
+cmd = ["{python}", "tests/setup_dotnet_test.py"]
+paths = ["tools/release/setup.sh"]
+
+[[test]]
 name = "installer-gui"
 tier = 0
 area = "installer"
