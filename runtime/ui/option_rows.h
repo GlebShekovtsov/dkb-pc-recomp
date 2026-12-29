@@ -60,8 +60,9 @@ bool opt_button(const char *id, UiTextId label, UiTextId desc, const char *value
 bool opt_action(const char *id, UiTextId label, UiTextId desc, UiTextId caption, const char *note = nullptr);
 // lo..hi in steps of step (left and right held for a second go ten times as fast); fmt formats the value ("%.0f %%").
 // note: a short status under the label, as opt_choice's (NULL: none).
+// right_click_bounds: right-clicking the left or right arrow button jumps directly to lo or hi.
 bool opt_slider(const char *key, UiTextId label, float lo, float hi, UiTextId desc, float step = 1,
-                const char *fmt = "%g", const char *note = nullptr);
+                const char *fmt = "%g", const char *note = nullptr, bool right_click_bounds = false);
 
 // A row of text the caller builds (the mods page), a stepper whose arrows are left and right: returns 2 (A or a click
 // elsewhere on the row), -1 (left), +1 (right) or 0. on: the value shown, On or Off. title, note and body must stay valid
