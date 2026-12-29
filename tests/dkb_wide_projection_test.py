@@ -77,6 +77,8 @@ def main():
     assert len(captures) == (args.table.name == 'patches-dkb458752.txt')   # found on 3.2.0 only
     check_mouse_calls(args.table)
     check_mouse_calls(args.table, 'mapstate', (0x290, 0x2a0))
+    if 'dkb458752' in args.table.name:
+        check_mouse_calls(args.table, 'padactions', (0x2e0, 0x2f0, 0x300))
     source = '#include "cpu.h"\n#include "simd.h"\n#include <math.h>\n#include <stdio.h>\n' + '\n'.join(bodies)
     source += '\nvoid (*patches[])(Cpu*,void*) = {' + ','.join(f'patch{i}' for i in range(len(bodies))) + '};\n'
     source += '#define CAPTURES %d\nvoid capture(Cpu *c, void *page) {\n%s\n}\n' % (len(captures), '\n'.join(captures))

@@ -61,6 +61,7 @@ double frame_step_limit_hz(void);
 double frame_step_match_hz(void);
 int frame_step_realtime(void);
 int rt_patch_set(const char *name);
+int rt_patch_enabled(int set);
 extern const int rt_game_version;
 extern const char rt_game_target[];   // build target: dkb100, dkb458752 or a TotK one
 int hdr_native_on(void);       // ov_gfx.c: the game's own HDR picture is in effect (3.2.0, hdr and hdr_native)
@@ -1280,9 +1281,16 @@ static void rows_controller(void) {
     {   // input.c loads the RenHDrum library once at startup (input_init), so the change applies at the next start
         static const UiTextId names[] = {UI_MENU_AUTO, UI_MENU_OFF};
         opt_choice("DKB_RENHDRUM", UI_MENU_RENHDRUM, names, 2, UI_MENU_RENHDRUM_DESC);
-        if (strcmp(cfg_value("DKB_RENHDRUM"), "off") != 0)
+        if (strcmp(cfg_value("DKB_RENHDRUM"), "off") != 0) {
             opt_slider("DKB_RENHDRUM_SPEAKER", UI_MENU_RENHDRUM_SPEAKER, 0, 100, UI_MENU_RENHDRUM_SPEAKER_DESC, 5,
                        "%.0f %%");
+            if (rt_patch_enabled(rt_patch_set("padactions"))) {   // dkb_pad_actions.c
+                opt_slider("DKB_TRIGGER_EFFECT_LEFT", UI_MENU_TRIGGER_EFFECT_LEFT, 0, 100, UI_MENU_TRIGGER_EFFECT_DESC, 5,
+                           "%.0f %%");
+                opt_slider("DKB_TRIGGER_EFFECT_RIGHT", UI_MENU_TRIGGER_EFFECT_RIGHT, 0, 100, UI_MENU_TRIGGER_EFFECT_DESC, 5,
+                           "%.0f %%");
+            }
+        }
     }
 #endif
     opt_toggle("DKB_SWITCH2", UI_MENU_SWITCH2, UI_MENU_SWITCH2_DESC);   // switch2.c, at the next start

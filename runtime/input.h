@@ -135,6 +135,9 @@ int input_rumble_triggers_enabled(void);
 // (0) when it is not loaded. Callable from any thread.
 int input_hd_vibration(int side, float al, float fl, float ah, float fh);
 void input_hd_permit(int on);
+// Plays a RenHDrum trigger preset (RENHDRUM_TRIG_*, 0 = none) on player 1's DualSense: side 0 = L2, 1 = R2, level 0..1.
+// Nothing without RenHDrum or a DualSense. Any thread.
+void input_hd_trigger(int side, int preset, float level);
 void input_hd_set_enabled(int on);
 // Stops RenHDrum's worker threads and zeroes its motors. Call before plat_exit on every normal exit path, not from the
 // crash handler. Idempotent.

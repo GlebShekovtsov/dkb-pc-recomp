@@ -1548,6 +1548,16 @@ void input_hd_permit(int on) {
 #endif
 }
 
+void input_hd_trigger(int side, int preset, float level) {
+#if defined(_WIN32) || defined(__linux__)
+    if (!hd_is_loaded()) return;
+    if (preset && !rh_hd_triggers_on()) preset = 0;   // RenHDrum's own HD Triggers setting is off: only let go
+    rh_trigger_preset(side, (uint8_t)preset, preset ? level : 0);
+#else
+    (void)side; (void)preset; (void)level;
+#endif
+}
+
 void input_hd_set_enabled(int on) {
 #if defined(_WIN32) || defined(__linux__)
     plat_xchg32(&hd_enabled, on);
