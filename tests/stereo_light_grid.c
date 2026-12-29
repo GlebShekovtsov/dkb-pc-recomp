@@ -14,6 +14,7 @@ void rt_log(const char *f, ...) { (void)f; }
 void plat_mutex_lock(PlatMutex *m) { (void)m; }
 void plat_mutex_unlock(PlatMutex *m) { (void)m; }
 uint64_t kern_now_ns(void) { return 0; }
+int dkb_wide_fov_eyes(float k) { (void)k; return 1; }
 
 static uint32_t rs = 12345;
 static double rnd(void) { return (rs = rs * 1664525u + 1013904223u) / 4294967296.0; }

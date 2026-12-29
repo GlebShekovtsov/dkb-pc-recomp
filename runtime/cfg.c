@@ -67,6 +67,7 @@ static const char *const known[] = {
     "ROMFS_PROOF_DIR", "ROMFS_VERIFY", "RUMBLE", "RUMBLE_CURVE", "RUMBLE_HD", "RUMBLE_STRENGTH", "RUMBLE_TRIGGERS", "SHADER_CACHE",
     "SHADER_LOAD_QUEUE", "SHADER_MEMO", "SHADOW", "SHADOW_CMP", "SHADOW_CHECK", "SHADOW_FAR", "SHADOW_HIGH", "SHADOW_RATE", "SHADOW_RESYNC", "SHADOW_SNAP", "SHARED_FONTS", "SHARPNESS", "SHOTS", "SHOT_ASYNC", "SHOTS_DIR", "SHOTS_FULL", "SKIP_CS", "SKIP_FS", "SKIP_VS", "SMAA", "SMAA_BYPASS", "SPARSE_MIRROR_COPY", "SPEED_PROBE", "SPIRV_INLINE", "STALL_DUMP", "SPIN", "SPIN_HANDOFF_US", "SPLASH", "SPLASH_SHOTS", "SPLASH_TEST", "SPLASH_WATCH", "SPLIT_DRAWS", "SPLIT_US", "STAGED_BLK_CHECK", "STAGED_FETCH_TEST", "STAGED_INJECT", "STAGED_READ_PROBE", "STAGED_WB", "STAMP_BATCH", "STICK_DEADZONE", "STICK_DEADZONE_LEFT", "STICK_DEADZONE_RIGHT", "TRIGGER_THRESHOLD", "SVC_SLOW", "SWITCH2", "SWKBD_ANSWER",
     "STEREO", "STEREO_AUTO", "STEREO_CONVERGENCE", "STEREO_DEPTH", "STEREO_LIMIT", "STEREO_LOG", "STEREO_SWAP",
+    "STEREO_VIGNETTE",
     "SWKBD_TEST", "TEST_PAD", "TEST_PREPARE_SHADERS", "TEX_ALIAS", "TEX_CHECK_SHARE", "TEX_FRAME_EPOCH", "TEX_HASH", "TEX_MEMO", "TEX_REPEAT", "TEX_UMA_HOST", "CS_BARRIER", "TEX_VRAM_PRESSURE", "TIMER_1MS", "TOOLS_VERSION", "TOUCH_MAP", "REC_BATCH", "TRACE", "UBO_SNAPSHOT", "UPSCALER", "USNAP_DROP_LOCAL", "USNAP_FAST", "USNAP_LIST", "USNAP_LIST_CHECK", "USNAP_OPT", "VK_DYN_A2C", "VK_DYN_VERTEX", "VK_NO_FLOAT64",
     "VK_PRESENT", "VK_RECORDER", "VK_SSBO_ALIGN", "VK_SUBGROUP", "VK_SUBGROUP_PIN", "VK_VALIDATION", "VOLUME", "VULKAN_DRIVER", "VRAM_HEADROOM", "VRAM_LIMIT", "VS_OUTS",
     "ULTRAWIDE", "HUD_MINIMAL", "HUD_COUNTERS", "HUD_OBJECTIVE", "HUD_HEARTS", "HUD_PANES", "HUD_POSITION", "FENCE_EARLY", "WB_AHEAD", "WB_ASYNC", "WB_EARLY", "WB_EXACT", "WB_FENCE_LIMIT", "WB_LAZY", "WB_SAME", "WARM_THREADS", "WB_UNLOCKED", "WINDOW_FILTER", "WINDOW_MODE", "WINDOW_SIZE", "WW_SLOW_MS", "WW_FAST", "XLATE", "XLATE_ID", "XLATE_PROCS", "ZSTD_CHECK", "ZSTD_NATIVE",
@@ -85,7 +86,7 @@ static const struct { const char *key, *section; } sections[] = {
     {"COLOR_GAMMA", "display"}, {"HDR", "display"}, {"HDR_PEAK_NITS", "display"}, {"HDR_GAME_NITS", "display"},
     {"HDR_UI_NITS", "display"}, {"HDR_NATIVE", "display"},
     {"STEREO", "display"}, {"STEREO_DEPTH", "display"}, {"STEREO_LIMIT", "display"}, {"STEREO_AUTO", "display"},
-    {"STEREO_CONVERGENCE", "display"}, {"STEREO_SWAP", "display"},
+    {"STEREO_CONVERGENCE", "display"}, {"STEREO_SWAP", "display"}, {"STEREO_VIGNETTE", "display"},
     {"DEVICE_PROFILE", "display"}, {"ASSUME_FOCUS", "display"}, {"SPLASH", "display"},
     {"MODS_ORDER", "files"}, {"MODS_DISABLED", "files"}, {"AMIIBO", "files"}, {"AMIIBO_DIR", "files"}, {"AMIIBO_FOLDER", "files"},
     {"MENU_THEME", "menu"}, {"MENU_HINT", "menu"}, {"MENU_SCALE", "menu"}, {"DEBUG_MENU", "menu"}, {"MENU_LANG", "language"}, {"LANG", "language"}, {"OPERATION_MODE", "language"},
@@ -182,7 +183,7 @@ static const CfgMeta metas[] = {
     // scene's depth, or the manual setting
     {"STEREO", "off", "off|sbs|sbs_full|ou|ou_full|leiasr", LIVE}, {"STEREO_DEPTH", "50", "0..300", LIVE},
     {"STEREO_LIMIT", "50", "0..300", LIVE}, {"STEREO_AUTO", "1", "0|1", LIVE}, {"STEREO_CONVERGENCE", "50", "0..100", LIVE},
-    {"STEREO_SWAP", "0", "0|1", LIVE}, {"STEREO_LOG", "0", "0|1", RESTART},
+    {"STEREO_SWAP", "0", "0|1", LIVE}, {"STEREO_VIGNETTE", "0", "0|1", LIVE}, {"STEREO_LOG", "0", "0|1", RESTART},
     // vk_leia.c, for tests: weave in linear light, late latching, waits on the CPU, a folder with the display's runtime
     // ("~" is not expanded), and a stand-in for its weaver
     {"LEIASR_LINEAR", "1", "0|1", RESTART}, {"LEIASR_LATE", "1", "0|1", RESTART}, {"LEIASR_CPU_WAIT", "0", "0|1", RESTART},

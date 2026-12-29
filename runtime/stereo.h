@@ -61,6 +61,30 @@ int stereo_block_is_camera(int kind, const float *b, const float *cam);
 // Replaces the camera in b by the eye's (-1 left, 1 right).
 void stereo_block_patch(int kind, float *b, const float *cam, int eye);
 
+// Effects whose place on the screen the game works out on the CPU, for its own camera. Told by the vertex stage's origin
+// (NVN 2 program hash, Bananza 3.2.0; every variant in the game's shader archives), corrected in a copy of the block c3.
+enum {
+    STEREO_FX_NONE,
+    STEREO_FX_FLARE,        // the lens flare's glows: at the depth of the sun
+    STEREO_FX_FLARE_SEEN,   // the draw that finds out how much of the sun is hidden
+    STEREO_FX_BLUR,         // radial blur: around the same thing in both eyes
+    STEREO_FX_HEAT,         // the shimmer of hot air: its noise far away and not on the screen
+    STEREO_FX_BOX,          // boxes drawn to ask the GPU whether they are hidden
+    STEREO_FX_CLOUD,        // clouds marched through along the view rays: stereo_cloud_patch and not stereo_fx_patch
+};
+int stereo_fx_of(uint64_t vs_origin);
+static inline uint32_t stereo_fx_bytes(int fx) {   // the part of the block that is read here
+    return fx == STEREO_FX_FLARE_SEEN ? 0x100 : fx == STEREO_FX_BLUR || fx == STEREO_FX_FLARE ? 0x20 : 0x40;
+}
+int stereo_fx_patch(int fx, float *c3, uint32_t size, int eye);   // 0: not the scene's camera, left as it is
+// The clouds' blocks of 0x60 bytes or more. bank 3 (c3, STEREO_BLK_MAIN, as the game made it): the eye's camera for the
+// fragment stage, which rebuilds a position from the depth buffer as if the lens was centred. Any other bank: the clouds'
+// own block, the view-projection and the camera's position, whichever bank holds it. 0: neither, left as it is.
+int stereo_cloud_patch(int bank, float *b, uint32_t size, int eye);
+// A darkened edge around the picture is a frame at the depth of the screen, in front of a scene that goes into it: 3D
+// leaves these draws out unless DKB_STEREO_VIGNETTE asks for them.
+int stereo_fx_is_vignette(uint64_t vs_origin, uint64_t fs_origin);
+
 // The light grid: 16 x 10 cells over the picture (from the lower left) by 30 slices of depth. A uniform block of
 // STEREO_LIGHTS bytes, bound as c7, holds the lights, the slices' distances and a word per cell with the numbers of
 // lights of five kinds, four bits each; a storage buffer of STEREO_LIGHT_LISTS bytes has 16 bytes per kind and cell,
@@ -82,7 +106,7 @@ void stereo_light_grid_kept(uint32_t *block, const uint8_t *lists, uint8_t *out,
 void stereo_note_camera(int kind, const float *b);
 uint64_t stereo_depth_tag(void);   // names the frame a depth grid is taken in
 void stereo_depth_grid(const float *z, int w, int h, uint64_t tag);
-int stereo_auto(void);             // the depth grid is wanted
+int stereo_vignette(void);         // the game's vignettes stay (below)
 
 typedef struct { float separation, convergence, target, spread; int hold, camera; } StereoState;
 void stereo_state(StereoState *o);

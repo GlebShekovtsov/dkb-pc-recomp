@@ -408,6 +408,16 @@ int main(void) {
         memcpy(&got, &bits, 4);
         CHECK(fabs(tan(0.5 * got) - tan(0.3) * 1.3) < 0.00001);
     }
+    {   // stereoscopic 3D widens it further: both factors together, and each goes without the other
+        float k;
+        CHECK(dkb_wide_fov_eyes(1.5f) == 1 && tall_switched == 1);
+        memcpy(&k, (uint8_t *)rt_patch_page() + 0x128, 4);
+        CHECK(fabsf(k - 1.3f * 1.5f) < 1e-5f);
+        CHECK(dkb_wide_fov(100) == 1 && tall_switched == 1);
+        memcpy(&k, (uint8_t *)rt_patch_page() + 0x128, 4);
+        CHECK(fabsf(k - 1.5f) < 1e-5f);
+        CHECK(dkb_wide_fov_eyes(1.0f) == 1);
+    }
     CHECK(dkb_wide_fov(100) == 1 && tall_switched == 0);
     tall_index = -1;
     CHECK(dkb_wide_fov(130) == 0);

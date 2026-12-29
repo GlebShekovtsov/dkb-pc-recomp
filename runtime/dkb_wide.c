@@ -127,7 +127,7 @@ static int dkb_output_size(unsigned *width, unsigned *height) {
 // reset). The dkbwide setter gives the camera aspect x (aspect / 16:9) (page +0x10c, under 1 here), which alone would
 // keep the vertical view and narrow the horizontal one. Dividing tan(fovy / 2) by the same factor keeps the horizontal
 // view of 16:9 and shows more above and below. DKB_FOV then multiplies tan(fovy / 2) by its factor (page +0x128, set by
-// dkb_wide_fov), so both angles widen together. Everything the projection derives (sine, cosine, tangent, frustum) is
+// dkb_wide_fov and, for the edges of the two eyes' pictures, dkb_wide_fov_eyes), so both angles widen together. Everything the projection derives (sine, cosine, tangent, frustum) is
 // computed from s10 after the call.
 static void vert_plus(Cpu *c) {
     float fovy, factor, fov;
@@ -138,10 +138,21 @@ static void vert_plus(Cpu *c) {
     if (!(fovy > 0 && fovy < 3.1f)) return;
     float t = tanf(0.5f * fovy);
     if (tall_ui && factor > 0 && factor < 1) t /= factor;
-    if (fov >= 0.5f && fov <= 2.0f) t *= fov;
+    if (fov >= 0.5f && fov <= 4.0f) t *= fov;
     fovy = 2.0f * atanf(t);
     memcpy(&bits, &fovy, 4);
     c->v[10] = bits;   // a scalar write clears the rest of the vector register, as the fmul does
+}
+
+static volatile int fov_pct = 100;     // the two parts of the factor at +0x128, each written by one thread
+static volatile float fov_eyes = 1.0f;
+static void fov_write(int set) {
+    static int lock;
+    while (__atomic_exchange_n(&lock, 1, __ATOMIC_ACQUIRE)) {}
+    float k = (float)fov_pct / 100.0f * fov_eyes;
+    memcpy((uint8_t *)rt_patch_page() + 0x128, &k, 4);   // before the switch: a site that sees it on reads k
+    rt_patch_switch(set, tall_ui || k != 1.0f);
+    __atomic_store_n(&lock, 0, __ATOMIC_RELEASE);
 }
 
 // DKB_FOV for Bananza (resolution.c res_fov_live): pct of the game's own view, 70 to 140. The dkbtall sites run while
@@ -149,10 +160,19 @@ static void vert_plus(Cpu *c) {
 int dkb_wide_fov(int pct) {
     int set = rt_patch_set("dkbtall");
     if (set < 0) return 0;
-    uint8_t *page = rt_patch_page();
-    float k = pct / 100.0f;
-    memcpy(page + 0x128, &k, 4);   // before the switch: a site that sees it on reads k
-    rt_patch_switch(set, tall_ui || pct != 100);
+    fov_pct = pct;
+    fov_write(set);
+    return 1;
+}
+
+// Stereoscopic 3D (stereo.c frame_update, the replay thread): the game's camera sees k times as wide as its own view, so
+// that what each eye sees past its edges is not left out; the eyes look k times closer again. 0 without the sites: then
+// the eyes show a picture that much closer.
+int dkb_wide_fov_eyes(float k) {
+    int set = rt_patch_set("dkbtall");
+    if (set < 0) return 0;
+    fov_eyes = k;
+    fov_write(set);
     return 1;
 }
 
