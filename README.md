@@ -133,7 +133,8 @@ stalls in heavy scenes, on first runs and on CPUs with few threads.
 - The open crashes (#126, #642, #573, #707), with the input recordings players send.
 - AMD image problems: the stray particles (#524, #571).
 - A dynamic HUD (#704), now on `bananza`: the counters, the objective and the hearts each shown, hidden or shown only
-  for a few seconds after they change (`hud_counters`, `hud_objective`, `hud_hearts`, F1 > Display); and the handheld
+  for a few seconds after they change (`hud_counters`, `hud_objective`, `hud_hearts`, `hud_meter` and others, F1 >
+  Display); and the handheld
   numbers testers send (#671).
 - macOS: the next steps of the native Metal back end (#151) beside MoltenVK.
 

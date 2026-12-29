@@ -295,6 +295,16 @@
 # hud_counters = shown
 # hud_objective = shown
 # hud_hearts = shown
+# hud_consumables sets the return balloons and the life and adrenaline bottles apart: same (the default, as
+# hud_counters), shown, dynamic or hidden. hud_meter is the adrenaline ring, the Bananza badges and the D-pad guide:
+# shown (the default), dynamic (back for 4 s when the ring gains or changes, or a transformation is refused), full (back
+# for 4 s only when the ring fills up) or hidden; holding L and R shows it in dynamic and full. hud_whistle: while L is
+# held and for a second after, off (the default) brings nothing back, objective the objective line, all every element
+# that is not shown. hud_opacity: how solid these elements are when shown, 10 to 100 percent (default 100).
+# hud_consumables = same
+# hud_meter = shown
+# hud_whistle = off
+# hud_opacity = 100
 # CRT filter on the finished picture, the game's HUD included, after scaling and SMAA and before the menu: off (the
 # default), lottes_grille (Timothy Lottes' aperture grille), lottes_tv (the same, curved, with a shadow mask), hyllian
 # (Hyllian Fast) or zfast (zfast CRT). crt_lines is its virtual screen's lines: 240 (the default), 480 or 720, at most

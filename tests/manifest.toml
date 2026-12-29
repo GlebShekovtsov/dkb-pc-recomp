@@ -1459,3 +1459,10 @@ tier = 1
 area = "shaders"
 cmd = ["{python}", "tests/spirv_inline_test.py", "--cc", "{cc}", "--spirv-val", "{spirv_val}", "--out", "{out}"]
 paths = ["runtime/spirv_inline.c", "runtime/spirv_inline.h", "tests/spirv_inline_test.py"]
+
+[[test]]
+name = "dkb-hud"
+tier = 1
+area = "runtime"
+cmd = ["{python}", "tests/dkb_hud_test.py", "--cc", "{cc}"]
+paths = ["runtime/dkb_hud.c", "tests/dkb_hud_test.c", "tests/dkb_hud_test.py"]

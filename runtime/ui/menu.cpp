@@ -940,6 +940,13 @@ static void rows_render_options(const MenuTarget &target) {
             opt_choice("DKB_HUD_COUNTERS", UI_MENU_HUD_COUNTERS, hud, 3, UI_MENU_HUD_COUNTERS_DESC);      // dkb_hud.c, live
             opt_choice("DKB_HUD_OBJECTIVE", UI_MENU_HUD_OBJECTIVE, hud, 3, UI_MENU_HUD_OBJECTIVE_DESC);   // dkb_hud.c, live
             opt_choice("DKB_HUD_HEARTS", UI_MENU_HUD_HEARTS, hud, 3, UI_MENU_HUD_HEARTS_DESC);            // dkb_hud.c, live
+            static const UiTextId cons[] = {UI_MENU_HUD_SAME, UI_MENU_HUD_SHOWN, UI_MENU_HUD_DYNAMIC, UI_MENU_HUD_HIDDEN};
+            opt_choice("DKB_HUD_CONSUMABLES", UI_MENU_HUD_CONSUMABLES, cons, 4, UI_MENU_HUD_CONSUMABLES_DESC);
+            static const UiTextId meter[] = {UI_MENU_HUD_SHOWN, UI_MENU_HUD_DYNAMIC, UI_MENU_HUD_FULL, UI_MENU_HUD_HIDDEN};
+            opt_choice("DKB_HUD_METER", UI_MENU_HUD_METER, meter, 4, UI_MENU_HUD_METER_DESC);
+            static const UiTextId whistle[] = {UI_MENU_OFF, UI_MENU_HUD_OBJECTIVE, UI_MENU_HUD_ALL};
+            opt_choice("DKB_HUD_WHISTLE", UI_MENU_HUD_WHISTLE, whistle, 3, UI_MENU_HUD_WHISTLE_DESC);
+            opt_slider("DKB_HUD_OPACITY", UI_MENU_HUD_OPACITY, 10, 100, UI_MENU_HUD_OPACITY_DESC, 5, "%.0f %%");
         }
     }
     // CRT filter and CRT lines after SMAA, the order of the present chain (vk_crt.c); the game's own HDR picture
