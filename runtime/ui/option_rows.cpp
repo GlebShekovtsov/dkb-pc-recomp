@@ -199,6 +199,7 @@ struct RowView {
     bool show_restart = true;
     bool button = false; // the value is the caption of a push button drawn where a choice row has its field
     bool click_ok = false;   // a stepper whose mouse click outside the two arrows is still a step 2
+    bool right_click_bounds = false;   // a stepper where right-clicking left/right arrows jumps to the ends (-3 / +3)
 };
 
 struct ChoiceList {
@@ -233,8 +234,9 @@ static void choice_popup(ChoiceList &choices, const ImRect &field, bool activate
     }
 }
 
-// One row: draws it, handles A / click and left / right while selected. Returns 2 (A / click), -1 / +1 (left / right) or
-// 0; always 0 for a row the environment fixes (greyed out, still selectable so its description shows).
+// One row: draws it, handles A / click and left / right while selected. Returns 2 (A / click), -1 / +1 (left / right),
+// -3 / +3 (right-click on left / right stepper arrow when right_click_bounds is set) or 0; always 0 for a row the
+// environment fixes (greyed out, still selectable so its description shows).
 static int row(const char *key, UiTextId label, UiTextId desc, const RowView &v, ChoiceList *choices = nullptr) {
     const CfgMeta *m = cfg_meta(key);
     const char *disabled = g_disable_next ? menu_text(g_disable_note) : NULL;
@@ -249,7 +251,10 @@ static int row(const char *key, UiTextId label, UiTextId desc, const RowView &v,
     float field_height = fs * 1.33f;
     float h = floorf(has_track ? fmaxf(fs * 2.2f, field_height + 26 * g_scale) : fs * 2.2f);
     ImGui::PushStyleColor(ImGuiCol_NavCursor, ImVec4(0, 0, 0, 0));   // the row's own border shows the selection
-    bool clicked = ImGui::InvisibleButton("##row", ImVec2(w, h), ImGuiButtonFlags_EnableNav);
+    ImGuiButtonFlags btn_flags = ImGuiButtonFlags_EnableNav;
+    if (v.stepper && v.right_click_bounds)
+        btn_flags |= ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight;
+    bool clicked = ImGui::InvisibleButton("##row", ImVec2(w, h), btn_flags);
     ImGui::PopStyleColor();
     bool to_key = g_focus_key[0] && !strcmp(key, g_focus_key);
     if (g_take_first || to_key) {
@@ -334,15 +339,17 @@ static int row(const char *key, UiTextId label, UiTextId desc, const RowView &v,
             float button_w = fminf(fs * 1.5f, width * 0.28f);
             float xs[] = {value_left, right - button_w};
             float mx = ImGui::GetIO().MousePos.x;
-            bool mouse_click = step == 2 && ImGui::IsMouseReleased(ImGuiMouseButton_Left);
-            if (mouse_click) step = v.click_ok ? 2 : 0;
+            bool left_click = step == 2 && ImGui::IsMouseReleased(ImGuiMouseButton_Left);
+            bool right_click = step == 2 && v.right_click_bounds && ImGui::IsMouseReleased(ImGuiMouseButton_Right);
+            if (left_click || right_click) step = left_click && v.click_ok ? 2 : 0;
             for (int i = 0; i < 2; ++i) {
                 float x = xs[i];
                 bool hot = !off && hov && mx >= x && mx < x + button_w;
                 dl->AddRectFilled(ImVec2(x, y0), ImVec2(x + button_w, y1), hot ? hover_bg : bg, round);
                 ImGui::RenderArrow(dl, ImVec2(x + (button_w - fs) * 0.5f, cy - fs * 0.35f), ac,
                                    i == 0 ? ImGuiDir_Left : ImGuiDir_Right, 0.7f);
-                if (mouse_click && hot) step = i == 0 ? -1 : 1;
+                if (left_click && hot) step = i == 0 ? -1 : 1;
+                else if (right_click && hot) step = i == 0 ? -3 : 3;
             }
             float x = (value_left + right - ImGui::CalcTextSize(v.value).x) * 0.5f;
             ImVec4 clip(value_left + button_w, y0, right - button_w, y1);
@@ -504,18 +511,24 @@ bool opt_choice(const char *key, UiTextId label, const UiTextId *names, int n, U
 }
 
 bool opt_slider(const char *key, UiTextId label, float lo, float hi, UiTextId desc, float step, const char *fmt,
-                const char *note) {
+                const char *note, bool right_click_bounds) {
     const CfgMeta *m = cfg_meta(key);
     double v = cfg_double(key), def = m ? strtod(m->def, NULL) : lo;
     char shown[48];
     snprintf(shown, sizeof shown, fmt, v);
     RowView rv = {shown, fabs(v - def) < step * 0.01, true, note};
     rv.frac = hi > lo ? (float)fmin(1.0, fmax(0.0, (v - lo) / (hi - lo))) : 0;
+    rv.right_click_bounds = right_click_bounds;
     int s = row(key, label, desc, rv);
     if (!s) return false;
-    int steps = g_held && (hi - lo) > 40 * step ? 10 : 1;   // held: ten steps at a time over a long range
-    double n = round(v / step) * step + (s == 2 ? step : s * step * steps);
-    if (s == 2 && n > hi + step * 0.01) n = lo;   // A / click past the top goes round; left / right stop at the ends
+    double n;
+    if (s == -3) n = lo;
+    else if (s == 3) n = hi;
+    else {
+        int steps = g_held && (hi - lo) > 40 * step ? 10 : 1;   // held: ten steps at a time over a long range
+        n = round(v / step) * step + (s == 2 ? step : s * step * steps);
+        if (s == 2 && n > hi + step * 0.01) n = lo;   // A / click past the top goes round; left / right stop at the ends
+    }
     n = n < lo ? lo : n > hi ? hi : n;
     if (fabs(n - v) < step * 0.01) return false;
     char out[32];

@@ -133,7 +133,8 @@ stalls in heavy scenes, on first runs and on CPUs with few threads.
 - The open crashes (#126, #642, #573, #707), with the input recordings players send.
 - AMD image problems: the stray particles (#524, #571).
 - A dynamic HUD (#704), now on `bananza`: the counters, the objective and the hearts each shown, hidden or shown only
-  for a few seconds after they change (`hud_counters`, `hud_objective`, `hud_hearts`, F1 > Display); and the handheld
+  for a few seconds after they change (`hud_counters`, `hud_objective`, `hud_hearts`, `hud_meter` and others, F1 >
+  Display); and the handheld
   numbers testers send (#671).
 - macOS: the next steps of the native Metal back end (#151) beside MoltenVK.
 
@@ -186,8 +187,9 @@ being worked on right now.
 
 **No code needed**, only your PC and your own copy of the game:
 
-- [#3](https://github.com/Lucas-blip-png/dkb-pc-recomp/issues/3) **Test on your GPU.** Everything so far was checked
-  on one NVIDIA card. Runs on AMD, Intel and other NVIDIA cards, with logs, show what breaks there.
+- [#3](https://github.com/Lucas-blip-png/dkb-pc-recomp/issues/3) **Test on your GPU.** The project itself has one
+  NVIDIA card. Runs on AMD, Intel and other NVIDIA cards, with logs, show what breaks there. On Intel Arc, first install
+  driver 32.0.101.9261 or newer.
 - **Play as far as you can** and report where it stops, with the crash form.
 - [#9](https://github.com/Lucas-blip-png/dkb-pc-recomp/issues/9) **The GPU fault after the first guide movie**: seen
   on three NVIDIA drivers (617.14, 617.42, 621.01); runs on AMD and Intel would show whether it is NVIDIA's.

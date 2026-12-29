@@ -90,6 +90,10 @@ site dkbwide main 52047c 97ef2936 adbf47f0 f81f0fe8 @page:x8 3dc00030 bd411511 4
 site dkbwide main 7ec2ec 97e3f99a adbf47f0 f81f0fe8 @page:x8 3dc00030 bd411511 4e040631 6e31fe10 3d800030 3dc00430 bd411d11 4e040631 6e31fe10 3d800430 f84107e8 acc147f0 97e3f99a
 site dkbwide main 15209d4 97af27e0 adbf47f0 f81f0fe8 @page:x8 3dc00030 bd411511 4e040631 6e31fe10 3d800030 3dc00430 bd411d11 4e040631 6e31fe10 3d800430 f84107e8 acc147f0 97af27e0
 
+# A layout's capture of the picture behind a pane reads the centred 16:9 area too (#760); patches-dkb458752.txt explains it
+# at its main+30bd98. The function is the same here, so the same registers are free.
+site dkbwide main 2e9fb0 2d070be6 @page:x10 bd411544 bd411d45 1e2e1003 1e2278c7 7e23e4e7 6ea71c64 6ea71c65 1e2418c6 1e251842 2d070be6  # stp s6, s2, [sp, #0x38]  [3.2.0 30bd98]
+
 # Vert+ for displays taller than 16:9 (runtime/dkb_wide.c vert_plus, set on only for them). The camera's projection
 # update turns the vertical field of view in degrees (CameraPoseUpdater +0x104) into radians with this fmul, then
 # derives its half-angle sine, cosine and tangent and the frustum from s10. After the fmul a BL to patch page +0x270

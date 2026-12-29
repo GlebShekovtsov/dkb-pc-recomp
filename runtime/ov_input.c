@@ -73,6 +73,9 @@ static void ov_supported_styles(Cpu *c) {
     plat_mutex_unlock(&lock);
 }
 
+static _Atomic uint64_t last_buttons;   // player 1's buttons as the game last read them (0 while the menu blocks them)
+uint64_t ov_hid_buttons(void) { return last_buttons; }
+
 static volatile int32_t p2_on;   // player 2's gamepad is connected (as of the last player2 call)
 
 // Player 2's state (input_poll2); 1 while connected, logged on each change. s may be NULL.
@@ -111,6 +114,7 @@ static void npad_states(Cpu *c, uint32_t want) {
     if (live) {
         s.attributes = ATTR_CONNECTED;
         input_poll(&s.buttons, &s.lx, &s.ly, &s.rx, &s.ry);
+        last_buttons = s.buttons;
     } else if (p2 && player2(&s))
         s.attributes = ATTR_CONNECTED;
     *out = s;

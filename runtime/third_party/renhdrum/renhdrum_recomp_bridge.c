@@ -1626,7 +1626,13 @@ static void rh_ds_trigger_step(int slot_idx, int64_t now_us, int is_right,
                     slot->preset_active[is_right] = p11[0] != 0x05;
                     if (slot->preset_active[is_right]) memcpy(slot->preset_last[is_right], p11, 11);
                 }
-                if (in_pulse && pt == 1) {
+                /* DKB: a preset the game's actions ask for (rh_trigger_preset) goes before layer 1, which only follows the rumble. */
+                if (pt == 1 && !in_pulse && !slot->preset_active[is_right] && slot->tri_last_valid[is_right]) {
+                    memcpy(effect11, slot->tri_last[is_right], 11);
+                    changed = 1;
+                } else if (!in_pulse && slot->preset_active[is_right]) {
+                    if (pt == 1) memcpy(effect11, p11, 11), changed = 1;
+                } else if (in_pulse && pt == 1) {
                     memcpy(effect11, p11, 11);
                     changed = 1;
                 } else if (in_pulse) {
@@ -1640,12 +1646,12 @@ static void rh_ds_trigger_step(int slot_idx, int64_t now_us, int is_right,
                     memcpy(effect11, slot->preset_active[is_right] ? slot->preset_last[is_right] : OFF_EFFECT11, 11);
                     changed = 1;
                 }
-                /* The pulse is over: give the trigger back to layer 1 if it has an effect, else the running preset, else Off. */
+                /* DKB: the pulse is over: give the trigger back to the running preset, else to layer 1 if it has an effect, else Off. */
                 if (slot->pulse_until_ms[is_right] && !in_pulse) {
                     slot->pulse_until_ms[is_right] = 0;
                     if (!changed) {
-                        memcpy(effect11, slot->tri_last_valid[is_right] ? slot->tri_last[is_right]
-                                         : slot->preset_active[is_right] ? slot->preset_last[is_right] : OFF_EFFECT11, 11);
+                        memcpy(effect11, slot->preset_active[is_right] ? slot->preset_last[is_right]
+                                         : slot->tri_last_valid[is_right] ? slot->tri_last[is_right] : OFF_EFFECT11, 11);
                         changed = 1;
                     }
                 }

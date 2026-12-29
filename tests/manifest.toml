@@ -96,6 +96,13 @@ area = "installer"
 cmd = ["{python}", "tests/installer_exefs_patch_test.py"]
 
 [[test]]
+name = "setup-dotnet"
+tier = 0
+area = "installer"
+cmd = ["{python}", "tests/setup_dotnet_test.py"]
+paths = ["tools/release/setup.sh"]
+
+[[test]]
 name = "installer-gui"
 tier = 0
 area = "installer"
@@ -211,6 +218,15 @@ name = "diff-simd"
 tier = 1
 area = "cpu"
 cmd = ["{python}", "tests/diff/simd.py"]
+needs = ["cc"]
+timeout = 3600
+exclusive = true
+
+[[test]]
+name = "simd-nofma"
+tier = 1
+area = "cpu"
+cmd = ["{python}", "tests/simd_nofma_test.py", "--cc", "{cc}", "--out", "{out}"]
 needs = ["cc"]
 timeout = 3600
 exclusive = true
@@ -906,6 +922,12 @@ area = "input"
 cmd = ["{python}", "tests/input_libusb_test.py", "--cc", "{cc}"]
 
 [[test]]
+name = "dkb-pad-actions"
+tier = 1
+area = "input"
+cmd = ["{python}", "tests/dkb_pad_actions_test.py", "--cc", "{cc}"]
+
+[[test]]
 name = "sdl-init-ref"
 tier = 1
 area = "input"
@@ -1464,3 +1486,10 @@ tier = 1
 area = "shaders"
 cmd = ["{python}", "tests/spirv_inline_test.py", "--cc", "{cc}", "--spirv-val", "{spirv_val}", "--out", "{out}"]
 paths = ["runtime/spirv_inline.c", "runtime/spirv_inline.h", "tests/spirv_inline_test.py"]
+
+[[test]]
+name = "dkb-hud"
+tier = 1
+area = "runtime"
+cmd = ["{python}", "tests/dkb_hud_test.py", "--cc", "{cc}"]
+paths = ["runtime/dkb_hud.c", "tests/dkb_hud_test.c", "tests/dkb_hud_test.py"]

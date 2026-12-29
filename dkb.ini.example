@@ -273,7 +273,7 @@
 # dlss_pre_tonemap_dof = pre
 # A set of defaults for a class of PC (output_res, scene_res, upscaler, astc_bc, fps_limit, frame_gen): custom (nothing
 # changes), recommended (from your GPU memory, RAM and processors) or 1 Minimum, 2 Low, 3 Medium, 4 High, 5 Ultra
-# (docs/dkb-testing.md), or lowspec: the integrated GPU profile of docs/dkb-lowend.md (astc = gpu, astc_bc = 1,
+# (docs/dkb-testing.md), or lowspec: the integrated GPU profile of docs/dkb-lowend.md (astc_bc = 1,
 # tex_uma_host = 1, tex_vram_pressure = 72, vram_headroom = 0, shadow_rate = 8, cubemap_rate = 6, replay_threads = 2).
 # A key you set here wins over it. Read at start.
 # preset = custom
@@ -295,6 +295,16 @@
 # hud_counters = shown
 # hud_objective = shown
 # hud_hearts = shown
+# hud_consumables sets the return balloons and the life and adrenaline bottles apart: same (the default, as
+# hud_counters), shown, dynamic or hidden. hud_meter is the adrenaline ring, the Bananza badges and the D-pad guide:
+# shown (the default), dynamic (back for 4 s when the ring gains or changes, or a transformation is refused), full (back
+# for 4 s only when the ring fills up) or hidden; holding L and R shows it in dynamic and full. hud_whistle: while L is
+# held and for a second after, off (the default) brings nothing back, objective the objective line, all every element
+# that is not shown. hud_opacity: how solid these elements are when shown, 10 to 100 percent (default 100).
+# hud_consumables = same
+# hud_meter = shown
+# hud_whistle = off
+# hud_opacity = 100
 # CRT filter on the finished picture, the game's HUD included, after scaling and SMAA and before the menu: off (the
 # default), lottes_grille (Timothy Lottes' aperture grille), lottes_tv (the same, curved, with a shadow mask), hyllian
 # (Hyllian Fast) or zfast (zfast CRT). crt_lines is its virtual screen's lines: 240 (the default), 480 or 720, at most
@@ -478,6 +488,10 @@
 # DualSense controller speaker volume for RenHDrum's detailed haptics (0..100, live; default 60). 0 mutes the
 # controller speaker while keeping haptic vibration and adaptive triggers.
 # renhdrum_speaker = 60
+# Strength of the DualSense trigger effects that follow DK's actions, through RenHDrum (0..100, live; default 70, 0 =
+# off), game version 3.2.0 only: L2 vibrates while he rolls; R2 pushes back while he digs, carries, aims and throws.
+# trigger_effect_left = 70
+# trigger_effect_right = 70
 # Switch 2 controllers (Pro Controller 2, Joy-Con 2) over Bluetooth LE, with HD rumble: 1 on, 0 off, 2 on and logs
 # every advertising Bluetooth device once (for a report when one is not found). Hold Sync on a controller with the game
 # open to pair it with this PC; after that any button reconnects it. Do not pair it in the system's Bluetooth settings.

@@ -458,6 +458,7 @@ static void boot_main(void *arg) {
     rt_patches_init();
     dkb_camera_init();
     dkb_map_init();
+    dkb_pad_actions_init();
     dkb_hud_init();
     frame_step_init();
     res_init();

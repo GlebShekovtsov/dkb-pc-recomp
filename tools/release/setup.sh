@@ -55,6 +55,24 @@ have() {
     command -v "$1" >/dev/null 2>&1
 }
 
+# has_dotnet_10 DOTNET: this dotnet lists a 10.x SDK. Each dotnet lists only the SDKs in its own folder.
+has_dotnet_10() {
+    "$1" --list-sdks 2>/dev/null | grep -q '^10\.'
+}
+
+# find_dotnet_10 (macOS): when the first dotnet on PATH has no 10.x SDK, put the folder of one that does first. Homebrew's
+# "dotnet" is a later version and hides Microsoft's installer (/usr/local/share/dotnet), and its dotnet@10 is keg-only
+# (#832). These folders hold no other tool the setup uses, so nothing else on PATH changes.
+find_dotnet_10() {
+    if have dotnet && has_dotnet_10 dotnet; then return 0; fi
+    for dir in /usr/local/share/dotnet /opt/homebrew/opt/dotnet@10/libexec; do
+        if [ -x "$dir/dotnet" ] && has_dotnet_10 "$dir/dotnet"; then
+            PATH="$dir:$PATH"
+            return 0
+        fi
+    done
+}
+
 # A header below the usual prefixes (Homebrew's lives in /opt/homebrew on Apple silicon, /usr/local on Intel).
 have_header() {
     for dir in /usr/include /usr/local/include /opt/homebrew/include; do
@@ -90,6 +108,7 @@ check() {
         # A Finder or launcher start (RecompLauncher, setup.command) gets the GUI PATH, which has no Homebrew folders, so
         # without these its ninja, spirv-as, dotnet and uv look missing while its headers are found. Homebrew's LLVM is keg-only.
         PATH="/opt/homebrew/opt/llvm/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:$PATH"
+        find_dotnet_10
     else
         miss "Linux or macOS; this is $os"
     fi
@@ -106,7 +125,7 @@ check() {
     # the Metal back end (runtime/mtl_shader.m) links SPIRV-Cross on macOS
     if [ "$os" = Darwin ]; then have_header spirv_cross/spirv_cross_c.h || miss "spirv-cross"; fi
     if have dotnet; then
-        dotnet --list-sdks | grep -q '^10\.' || miss_tool ".NET 10 SDK (dotnet is here, but no 10.x SDK)"
+        has_dotnet_10 dotnet || miss_tool ".NET 10 SDK (dotnet is here, but no 10.x SDK)"
     else
         miss_tool ".NET 10 SDK"
     fi
@@ -121,7 +140,7 @@ check() {
         fi
         echo "Install what is missing, for example:"
         if [ "$os" = Darwin ]; then
-            echo "  brew install llvm ninja sdl3 molten-vk vulkan-headers vulkan-loader opus libvpx zstd spirv-tools spirv-cross dotnet uv git"
+            echo "  brew install llvm ninja sdl3 molten-vk vulkan-headers vulkan-loader opus libvpx zstd spirv-tools spirv-cross dotnet@10 uv git"
         else
             echo "  Arch:   pacman -S --needed clang lld ninja make sdl3 opus libvpx zstd vulkan-headers vulkan-icd-loader \\"
             echo "              vulkan-validation-layers shaderc spirv-tools dotnet-sdk uv git"
@@ -175,7 +194,7 @@ fetch_tools() {
         tar -xzf "$f" --strip-components=1 -C "$here/build/tools/bin" || return 1
         rm -f "$f"
     fi
-    if ! { have dotnet && dotnet --list-sdks | grep -q '^10\.'; }; then
+    if ! { have dotnet && has_dotnet_10 dotnet; }; then
         echo "Downloading the .NET SDK $dotnet_sdk_version (about 200 MB) into build/tools/dotnet ..."
         f="$dl/dotnet-sdk.tar.gz"
         download "https://builds.dotnet.microsoft.com/dotnet/Sdk/$dotnet_sdk_version/dotnet-sdk-$dotnet_sdk_version-$dotnet_rid.tar.gz" "$f" || return 1

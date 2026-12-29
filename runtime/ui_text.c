@@ -271,6 +271,17 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MENU_HUD_SHOWN] = "Shown",
     [UI_MENU_HUD_DYNAMIC] = "Dynamic",
     [UI_MENU_HUD_HIDDEN] = "Hidden",
+    [UI_MENU_HUD_CONSUMABLES] = "HUD consumables",
+    [UI_MENU_HUD_CONSUMABLES_DESC] = "The return balloons and the life and adrenaline bottles apart from the other counters. Like counters follows HUD counters. Dynamic brings each back for 4 seconds when its number changes. Hidden keeps them off.\n\nApplies at once.",
+    [UI_MENU_HUD_SAME] = "Like counters",
+    [UI_MENU_HUD_METER] = "HUD meter",
+    [UI_MENU_HUD_METER_DESC] = "The adrenaline ring, the Bananza badges and the D-pad guide. Dynamic brings them back for 4 seconds when the ring gains or changes, and on a refused transformation. When full shows them for 4 seconds only when the ring fills up. In both, holding L and R shows them. Hidden keeps them off.\n\nApplies at once.",
+    [UI_MENU_HUD_FULL] = "When full",
+    [UI_MENU_HUD_WHISTLE] = "HUD on whistle",
+    [UI_MENU_HUD_WHISTLE_DESC] = "While L is held, and for a second after, brings back the objective, or every element that is not always shown (all).\n\nApplies at once.",
+    [UI_MENU_HUD_ALL] = "All",
+    [UI_MENU_HUD_OPACITY] = "HUD opacity",
+    [UI_MENU_HUD_OPACITY_DESC] = "How solid the HUD elements on these rows are when shown. 100 % is the game's own look. After a cutscene or a menu they are solid for a moment.\n\nApplies at once.",
     [UI_MENU_CRT] = "CRT filter",
     [UI_MENU_CRT_DESC] = "Gives the finished picture, the game's HUD included, the look of a CRT screen. This menu and the overlay stay clean. "
                          "Changes at once.\n\n"
@@ -372,7 +383,7 @@ static const char *const text_en[UI_TEXT_COUNT] = {
                                  "The setup program's home screen can copy files or a whole folder into it too.\n\n"
                                  "amiibo_dir in dkb.ini names another folder.",
 
-    [UI_MENU_VOLUME] = "Volume", [UI_MENU_VOLUME_DESC] = "Adjusts the overall game volume. Set it to 0% to mute the game.", [UI_MENU_MUSIC_VOLUME] = "Music volume", [UI_MENU_MUSIC_VOLUME_DESC] = "The music alone, under the volume above. At 0 the music is off and the effects and voices stay.",
+    [UI_MENU_VOLUME] = "Volume", [UI_MENU_VOLUME_DESC] = "Adjusts the overall game volume. Set it to 0% to mute the game.\n\nRight-click '<' to mute (0%), or '>' for 100%.", [UI_MENU_MUSIC_VOLUME] = "Music volume", [UI_MENU_MUSIC_VOLUME_DESC] = "The music alone, under the volume above. At 0 the music is off and the effects and voices stay.\n\nRight-click '<' to mute (0%), or '>' for 100%.",
     [UI_MENU_AUDIO_CHANNELS] = "Audio output",
     [UI_MENU_AUDIO_CHANNELS_DESC] = "Choose Stereo or 5.1 surround. Automatic uses 5.1 when your default audio device supports at least six channels.",
     [UI_MENU_CHANNELS_AUTO] = "Automatic", [UI_MENU_CHANNELS_STEREO] = "Stereo", [UI_MENU_CHANNELS_51] = "5.1 surround",
@@ -401,6 +412,9 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MENU_RUMBLE_TRIGGERS_DESC] = "Enables vibration in the triggers on supported Xbox controllers.",
     [UI_MENU_RENHDRUM] = "Detailed haptics (RenHDrum)",
     [UI_MENU_RENHDRUM_DESC] = "Plays the game's HD vibration through RenHDrum on DualSense, Switch Pro and Xbox controllers. Automatic uses RenHDrum's library when it sits next to the game (setup downloads it); Off never loads it, for example if a third-party Switch Pro pad misbehaves. Applies at the next start.",
+    [UI_MENU_TRIGGER_EFFECT_LEFT] = "L2 trigger effects (DualSense)",
+    [UI_MENU_TRIGGER_EFFECT_RIGHT] = "R2 trigger effects (DualSense)",
+    [UI_MENU_TRIGGER_EFFECT_DESC] = "Strength of the trigger effects that follow DK's actions: L2 vibrates while he rolls, R2 pushes back while he digs, carries, aims and throws. 0% turns them off.",
     [UI_MENU_RENHDRUM_SPEAKER] = "Controller speaker volume (DualSense)",
     [UI_MENU_RENHDRUM_SPEAKER_DESC] = "Volume of the DualSense controller speaker used by RenHDrum's detailed haptics. Set it to 0% to mute the controller speaker while keeping haptic vibration and adaptive triggers.",
     [UI_MENU_SWITCH2] = "Switch 2 controllers (Bluetooth)",
@@ -885,6 +899,17 @@ static const char *const text_ru[UI_TEXT_COUNT] = {
     [UI_MENU_HUD_SHOWN] = "Всегда",
     [UI_MENU_HUD_DYNAMIC] = "Динамический",
     [UI_MENU_HUD_HIDDEN] = "Скрыто",
+    [UI_MENU_HUD_CONSUMABLES] = "Расходники HUD",
+    [UI_MENU_HUD_CONSUMABLES_DESC] = "Воздушные шары возврата и бутылки жизни и адреналина отдельно от остальных счётчиков. «Как счётчики» повторяет настройку «Счётчики HUD». В режиме «Динамический» каждый возвращается на 4 секунды, когда меняется его число. «Скрыто» держит их скрытыми.\n\nПрименяется сразу.",
+    [UI_MENU_HUD_SAME] = "Как счётчики",
+    [UI_MENU_HUD_METER] = "Шкала в HUD",
+    [UI_MENU_HUD_METER_DESC] = "Кольцо адреналина, значки Бананза и подсказка крестовины. В режиме «Динамический» они возвращаются на 4 секунды, когда кольцо пополняется или меняется и при отказе в превращении. «Когда полная» показывает их на 4 секунды только когда кольцо заполнится. В обоих режимах удержание L и R показывает их. «Скрыто» держит их скрытыми.\n\nПрименяется сразу.",
+    [UI_MENU_HUD_FULL] = "Когда полная",
+    [UI_MENU_HUD_WHISTLE] = "HUD по свисту",
+    [UI_MENU_HUD_WHISTLE_DESC] = "Пока удерживается L, и ещё секунду после, возвращает цель или все элементы, которые показываются не всегда (всё).\n\nПрименяется сразу.",
+    [UI_MENU_HUD_ALL] = "Всё",
+    [UI_MENU_HUD_OPACITY] = "Непрозрачность HUD",
+    [UI_MENU_HUD_OPACITY_DESC] = "Насколько плотными видны элементы HUD из этих пунктов. 100 % — как в игре. После ролика или меню они на мгновение полностью плотные.\n\nПрименяется сразу.",
     [UI_MENU_CRT] = "Фильтр ЭЛТ",
     [UI_MENU_CRT_DESC] = "Придаёт готовой картинке вместе с интерфейсом игры вид экрана с кинескопом. Это меню и оверлей остаются "
                          "чистыми. Меняется сразу.\n\n"
@@ -972,7 +997,7 @@ static const char *const text_ru[UI_TEXT_COUNT] = {
                                   "когда окно теряет фокус, как на Switch при нажатии Home; прерванная так загрузка "
                                   "может остановиться насовсем.",
 
-    [UI_MENU_VOLUME] = "Громкость", [UI_MENU_VOLUME_DESC] = "Общая громкость игры.", [UI_MENU_MUSIC_VOLUME] = "Громкость музыки", [UI_MENU_MUSIC_VOLUME_DESC] = "Только музыка, в пределах общей громкости. При 0 музыка выключена, а эффекты и голоса остаются.",
+    [UI_MENU_VOLUME] = "Громкость", [UI_MENU_VOLUME_DESC] = "Общая громкость игры.\n\nНажмите правой кнопкой мыши на '<', чтобы выключить звук (0%), или на '>', чтобы установить 100%.", [UI_MENU_MUSIC_VOLUME] = "Громкость музыки", [UI_MENU_MUSIC_VOLUME_DESC] = "Только музыка, в пределах общей громкости. При 0 музыка выключена, а эффекты и голоса остаются.\n\nНажмите правой кнопкой мыши на '<', чтобы выключить музыку (0%), или на '>', чтобы установить 100%.",
     [UI_MENU_AUDIO_CHANNELS] = "Вывод звука",
     [UI_MENU_AUDIO_CHANNELS_DESC] = "Стерео или объёмный звук 5.1. Автоматически выбирается 5.1, если у устройства "
                                     "вывода по умолчанию шесть каналов или больше.",
@@ -1002,6 +1027,9 @@ static const char *const text_ru[UI_TEXT_COUNT] = {
     [UI_MENU_RUMBLE_TRIGGERS_DESC] = "Вибрация и в триггерах контроллера Xbox.",
     [UI_MENU_RENHDRUM] = "Детальная вибрация (RenHDrum)",
     [UI_MENU_RENHDRUM_DESC] = "Передаёт HD-вибрацию игры через RenHDrum на контроллеры DualSense, Switch Pro и Xbox. «Авто» использует библиотеку RenHDrum, если она лежит рядом с игрой (установщик её скачивает); «Выкл» никогда её не загружает, например если сторонний Switch Pro работает неправильно. Применяется после перезапуска.",
+    [UI_MENU_TRIGGER_EFFECT_LEFT] = "Эффекты курка L2 (DualSense)",
+    [UI_MENU_TRIGGER_EFFECT_RIGHT] = "Эффекты курка R2 (DualSense)",
+    [UI_MENU_TRIGGER_EFFECT_DESC] = "Сила эффектов курков, которые следуют за действиями DK: L2 вибрирует, пока он катится, R2 сопротивляется, когда он копает, несёт, целится и бросает. 0 % отключает их.",
     [UI_MENU_RENHDRUM_SPEAKER] = "Громкость динамика контроллера (DualSense)",
     [UI_MENU_RENHDRUM_SPEAKER_DESC] = "Громкость встроенного динамика контроллера DualSense для детальной вибрации RenHDrum. Значение 0 % отключает звук динамика, сохраняя тактильную вибрацию и адаптивные триггеры.",
     [UI_MENU_SWITCH2] = "Контроллеры Switch 2 (Bluetooth)",
@@ -1561,6 +1589,17 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_MENU_HUD_SHOWN] = "始终显示",
     [UI_MENU_HUD_DYNAMIC] = "动态",
     [UI_MENU_HUD_HIDDEN] = "隐藏",
+    [UI_MENU_HUD_CONSUMABLES] = "HUD 消耗品",
+    [UI_MENU_HUD_CONSUMABLES_DESC] = "将返回气球、生命瓶和肾上腺素瓶与其他计数器分开设置。“同计数器”跟随“HUD 计数器”。“动态”会在数字变化时重新显示 4 秒。“隐藏”则一直不显示。\n\n立即生效。",
+    [UI_MENU_HUD_SAME] = "同计数器",
+    [UI_MENU_HUD_METER] = "HUD 能量槽",
+    [UI_MENU_HUD_METER_DESC] = "肾上腺素环、Bananza 徽章和十字键提示。“动态”会在能量增加或状态变化、以及变身被拒绝时重新显示 4 秒。“蓄满时”只在环蓄满时显示 4 秒。两种模式下按住 L 和 R 都会显示。“隐藏”则一直不显示。\n\n立即生效。",
+    [UI_MENU_HUD_FULL] = "蓄满时",
+    [UI_MENU_HUD_WHISTLE] = "口哨时显示 HUD",
+    [UI_MENU_HUD_WHISTLE_DESC] = "按住 L 时以及松开后 1 秒内，重新显示目标，或所有非“始终显示”的元素（全部）。\n\n立即生效。",
+    [UI_MENU_HUD_ALL] = "全部",
+    [UI_MENU_HUD_OPACITY] = "HUD 不透明度",
+    [UI_MENU_HUD_OPACITY_DESC] = "以上各项的 HUD 元素显示时的不透明程度。100 % 为游戏原样。过场动画或菜单结束后会短暂完全不透明。\n\n立即生效。",
     [UI_MENU_CRT] = "CRT 滤镜",
     [UI_MENU_CRT_DESC] = "让成品画面（包括游戏 HUD）呈现 CRT 屏幕的观感。本菜单和浮层保持干净。立即生效。\n\n关：不增加额外通道和内存。Lottes 栅格式：Timothy Lottes 的 crt-lottes，"
         "平面栅格荫罩（类似 PVM 的观感，不是标定模型）。Lottes 家用电视：同一着色器，带弧面、荫罩和光束光晕。Hyllian Fast：Hyllian 的 crt-hyllian-fast，"
@@ -1644,7 +1683,7 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_MENU_ASSUME_FOCUS] = "后台继续运行",
     [UI_MENU_ASSUME_FOCUS_DESC] = "使用其他窗口时让游戏继续运行。关闭后切走即暂停。\n\n在加载过程中暂停可能导致加载无法完成。",
     [UI_MENU_VOLUME] = "音量",
-    [UI_MENU_VOLUME_DESC] = "调整游戏总音量。设为 0% 即静音。", [UI_MENU_MUSIC_VOLUME] = "音乐音量", [UI_MENU_MUSIC_VOLUME_DESC] = "只调整音乐，在总音量之下。设为 0 时关闭音乐，音效和语音保留。",
+    [UI_MENU_VOLUME_DESC] = "调整游戏总音量。设为 0% 即静音。\n\n右键点击 '<' 可静音（0%），右键点击 '>' 可设为 100%。", [UI_MENU_MUSIC_VOLUME] = "音乐音量", [UI_MENU_MUSIC_VOLUME_DESC] = "只调整音乐，在总音量之下。设为 0 时关闭音乐，音效和语音保留。\n\n右键点击 '<' 可静音（0%），右键点击 '>' 可设为 100%。",
     [UI_MENU_AUDIO_CHANNELS] = "音频输出",
     [UI_MENU_AUDIO_CHANNELS_DESC] = "选择立体声或 5.1 环绕声。默认音频设备支持至少六个声道时，自动会使用 5.1。",
     [UI_MENU_CHANNELS_AUTO] = "自动",
@@ -1673,6 +1712,9 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_MENU_RUMBLE_TRIGGERS_DESC] = "在支持的 Xbox 手柄上启用扳机振动。",
     [UI_MENU_RENHDRUM] = "精细触觉（RenHDrum）",
     [UI_MENU_RENHDRUM_DESC] = "通过 RenHDrum 在 DualSense、Switch Pro 和 Xbox 手柄上播放游戏的 HD 振动。“自动”会在 RenHDrum 库位于游戏目录中时使用它（安装程序会下载）；“关”则从不加载，例如第三方 Switch Pro 手柄出现异常时。下次启动生效。",
+    [UI_MENU_TRIGGER_EFFECT_LEFT] = "L2 扳机效果（DualSense）",
+    [UI_MENU_TRIGGER_EFFECT_RIGHT] = "R2 扳机效果（DualSense）",
+    [UI_MENU_TRIGGER_EFFECT_DESC] = "跟随 DK 动作的扳机效果强度：翻滚时 L2 振动，挖掘、搬运、瞄准和投掷时 R2 产生阻力。设为 0% 可关闭。",
     [UI_MENU_RENHDRUM_SPEAKER] = "手柄扬声器音量（DualSense）",
     [UI_MENU_RENHDRUM_SPEAKER_DESC] = "RenHDrum 精细触觉使用的 DualSense 手柄扬声器音量。设为 0% 可静音手柄扬声器，同时保留触觉振动和自适应扳机。",
     [UI_MENU_SWITCH2] = "Switch 2 手柄（蓝牙）",
@@ -2313,6 +2355,17 @@ static const char *const text_pt_br[UI_TEXT_COUNT] = {
     [UI_MENU_HUD_SHOWN] = "Sempre",
     [UI_MENU_HUD_DYNAMIC] = "Dinâmico",
     [UI_MENU_HUD_HIDDEN] = "Oculto",
+    [UI_MENU_HUD_CONSUMABLES] = "Consumíveis do HUD",
+    [UI_MENU_HUD_CONSUMABLES_DESC] = "Os balões de retorno e as garrafas de vida e de adrenalina separados dos outros contadores. Igual aos contadores segue Contadores do HUD. Dinâmico traz cada um de volta por 4 segundos quando o número muda. Oculto os mantém desligados.\n\nVale na hora.",
+    [UI_MENU_HUD_SAME] = "Igual aos contadores",
+    [UI_MENU_HUD_METER] = "Medidor do HUD",
+    [UI_MENU_HUD_METER_DESC] = "O anel de adrenalina, os emblemas Bananza e o guia do direcional. Dinâmico os traz de volta por 4 segundos quando o anel ganha carga ou muda, e numa transformação recusada. Quando cheio os mostra por 4 segundos só quando o anel enche. Nos dois, segurar L e R os mostra. Oculto os mantém desligados.\n\nVale na hora.",
+    [UI_MENU_HUD_FULL] = "Quando cheio",
+    [UI_MENU_HUD_WHISTLE] = "HUD no assobio",
+    [UI_MENU_HUD_WHISTLE_DESC] = "Enquanto L está pressionado, e por um segundo depois, traz de volta o objetivo, ou todos os elementos que não ficam sempre visíveis (tudo).\n\nVale na hora.",
+    [UI_MENU_HUD_ALL] = "Tudo",
+    [UI_MENU_HUD_OPACITY] = "Opacidade do HUD",
+    [UI_MENU_HUD_OPACITY_DESC] = "Quão sólidos ficam os elementos do HUD destas linhas quando aparecem. 100 % é o visual do jogo. Depois de uma cena ou de um menu eles ficam sólidos por um instante.\n\nVale na hora.",
     [UI_MENU_CRT] = "Filtro CRT",
     [UI_MENU_CRT_DESC] = "Dá à imagem pronta, inclusive à HUD do jogo, o visual de uma tela CRT. Este menu e o painel continuam limpos. "
                          "Muda na hora.\n\n"
@@ -2413,7 +2466,7 @@ static const char *const text_pt_br[UI_TEXT_COUNT] = {
                                  "A tela inicial do programa de instalação também pode copiar arquivos ou uma pasta inteira para ela.\n\n"
                                  "amiibo_dir no dkb.ini indica outra pasta.",
 
-    [UI_MENU_VOLUME] = "Volume", [UI_MENU_VOLUME_DESC] = "Ajusta o volume geral do jogo. Defina 0% para silenciar o jogo.", [UI_MENU_MUSIC_VOLUME] = "Volume da música", [UI_MENU_MUSIC_VOLUME_DESC] = "Só a música, abaixo do volume acima. Em 0 a música some e os efeitos e vozes continuam.",
+    [UI_MENU_VOLUME] = "Volume", [UI_MENU_VOLUME_DESC] = "Ajusta o volume geral do jogo. Defina 0% para silenciar o jogo.\n\nClique com o botão direito em '<' para silenciar (0%) ou em '>' para definir 100%.", [UI_MENU_MUSIC_VOLUME] = "Volume da música", [UI_MENU_MUSIC_VOLUME_DESC] = "Só a música, abaixo do volume acima. Em 0 a música some e os efeitos e vozes continuam.\n\nClique com o botão direito em '<' para silenciar (0%) ou em '>' para definir 100%.",
     [UI_MENU_AUDIO_CHANNELS] = "Saída de áudio",
     [UI_MENU_AUDIO_CHANNELS_DESC] = "Escolha Estéreo ou surround 5.1. Automático usa 5.1 quando seu dispositivo de áudio padrão tem pelo menos seis canais.",
     [UI_MENU_CHANNELS_AUTO] = "Automático", [UI_MENU_CHANNELS_STEREO] = "Estéreo", [UI_MENU_CHANNELS_51] = "Surround 5.1",
@@ -2442,6 +2495,9 @@ static const char *const text_pt_br[UI_TEXT_COUNT] = {
     [UI_MENU_RUMBLE_TRIGGERS_DESC] = "Ativa a vibração nos gatilhos de controles Xbox compatíveis.",
     [UI_MENU_RENHDRUM] = "Vibração detalhada (RenHDrum)",
     [UI_MENU_RENHDRUM_DESC] = "Reproduz a vibração HD do jogo pelo RenHDrum em controles DualSense, Switch Pro e Xbox. Automático usa a biblioteca do RenHDrum quando ela está ao lado do jogo (a instalação a baixa); Desligado nunca a carrega, por exemplo se um controle Switch Pro de terceiros se comportar mal. Vale na próxima inicialização.",
+    [UI_MENU_TRIGGER_EFFECT_LEFT] = "Efeitos do gatilho L2 (DualSense)",
+    [UI_MENU_TRIGGER_EFFECT_RIGHT] = "Efeitos do gatilho R2 (DualSense)",
+    [UI_MENU_TRIGGER_EFFECT_DESC] = "Intensidade dos efeitos de gatilho que acompanham as ações do DK: L2 vibra enquanto ele rola, R2 oferece resistência enquanto ele cava, carrega, mira e arremessa. 0% desativa.",
     [UI_MENU_RENHDRUM_SPEAKER] = "Volume do alto-falante do controle (DualSense)",
     [UI_MENU_RENHDRUM_SPEAKER_DESC] = "Volume do alto-falante do controle DualSense usado pela vibração detalhada do RenHDrum. Defina como 0% para silenciar o alto-falante do controle mantendo a vibração háptica e os gatilhos adaptativos.",
     [UI_MENU_SWITCH2] = "Controles do Switch 2 (Bluetooth)",
@@ -2955,6 +3011,17 @@ static const char *const text_it[UI_TEXT_COUNT] = {
     [UI_MENU_HUD_SHOWN] = "Visibile",
     [UI_MENU_HUD_DYNAMIC] = "Dinamico",
     [UI_MENU_HUD_HIDDEN] = "Nascosto",
+    [UI_MENU_HUD_CONSUMABLES] = "Consumabili HUD",
+    [UI_MENU_HUD_CONSUMABLES_DESC] = "I palloncini di ritorno e le bottiglie di vita e adrenalina separati dagli altri contatori. Come i contatori segue Contatori HUD. Dinamico li mostra per 4 secondi quando il numero cambia. Nascosto li tiene spenti.\n\nSi applica subito.",
+    [UI_MENU_HUD_SAME] = "Come i contatori",
+    [UI_MENU_HUD_METER] = "Indicatore HUD",
+    [UI_MENU_HUD_METER_DESC] = "L'anello dell'adrenalina, gli stemmi Bananza e la guida della croce direzionale. Dinamico li mostra per 4 secondi quando l'anello si carica o cambia, e quando la trasformazione è rifiutata. Quando è pieno li mostra per 4 secondi solo quando l'anello si riempie. In entrambi, tenendo premuti L e R compaiono. Nascosto li tiene spenti.\n\nSi applica subito.",
+    [UI_MENU_HUD_FULL] = "Quando è pieno",
+    [UI_MENU_HUD_WHISTLE] = "HUD col fischio",
+    [UI_MENU_HUD_WHISTLE_DESC] = "Mentre L è premuto, e per un secondo dopo, mostra di nuovo l'obiettivo, o tutti gli elementi non sempre visibili (tutto).\n\nSi applica subito.",
+    [UI_MENU_HUD_ALL] = "Tutto",
+    [UI_MENU_HUD_OPACITY] = "Opacità HUD",
+    [UI_MENU_HUD_OPACITY_DESC] = "Quanto sono solidi gli elementi HUD di queste righe quando compaiono. 100 % è l'aspetto del gioco. Dopo un filmato o un menu sono pieni per un istante.\n\nSi applica subito.",
     [UI_MENU_CRT] = "Filtro CRT",
     [UI_MENU_CRT_DESC] = "Dà all'immagine finita, HUD del gioco compreso, l'aspetto di uno schermo CRT. Questo menu e l'overlay restano puliti. "
                          "Ha effetto subito.\n\n"
@@ -3055,7 +3122,7 @@ static const char *const text_it[UI_TEXT_COUNT] = {
                                  "Anche la schermata iniziale del setup può copiarci file o un'intera cartella.\n\n"
                                  "amiibo_dir in dkb.ini indica un'altra cartella.",
 
-    [UI_MENU_VOLUME] = "Volume", [UI_MENU_VOLUME_DESC] = "Regola il volume generale del gioco. Imposta 0% per silenziarlo.", [UI_MENU_MUSIC_VOLUME] = "Volume musica", [UI_MENU_MUSIC_VOLUME_DESC] = "Solo la musica, in base al volume qui sopra. A 0 la musica è spenta mentre effetti e voci restano.",
+    [UI_MENU_VOLUME] = "Volume", [UI_MENU_VOLUME_DESC] = "Regola il volume generale del gioco. Imposta 0% per silenziarlo.\n\nFai clic destro su '<' per silenziare (0%) o su '>' per impostarlo al 100%.", [UI_MENU_MUSIC_VOLUME] = "Volume musica", [UI_MENU_MUSIC_VOLUME_DESC] = "Solo la musica, in base al volume qui sopra. A 0 la musica è spenta mentre effetti e voci restano.\n\nFai clic destro su '<' per silenziare (0%) o su '>' per impostare il 100%.",
     [UI_MENU_AUDIO_CHANNELS] = "Uscita audio",
     [UI_MENU_AUDIO_CHANNELS_DESC] = "Scegli Stereo o surround 5.1. Automatico usa il 5.1 quando il dispositivo audio predefinito supporta almeno sei canali.",
     [UI_MENU_CHANNELS_AUTO] = "Automatico", [UI_MENU_CHANNELS_STEREO] = "Stereo", [UI_MENU_CHANNELS_51] = "Surround 5.1",
@@ -3084,6 +3151,9 @@ static const char *const text_it[UI_TEXT_COUNT] = {
     [UI_MENU_RUMBLE_TRIGGERS_DESC] = "Attiva la vibrazione nei grilletti sui controller Xbox supportati.",
     [UI_MENU_RENHDRUM] = "Aptica dettagliata (RenHDrum)",
     [UI_MENU_RENHDRUM_DESC] = "Riproduce la vibrazione HD del gioco tramite RenHDrum su controller DualSense, Switch Pro e Xbox. Automatico usa la libreria di RenHDrum quando si trova accanto al gioco (la scarica il setup); No non la carica mai, ad esempio se un pad Switch Pro di terze parti si comporta male. Si applica al prossimo avvio.",
+    [UI_MENU_TRIGGER_EFFECT_LEFT] = "Effetti del grilletto L2 (DualSense)",
+    [UI_MENU_TRIGGER_EFFECT_RIGHT] = "Effetti del grilletto R2 (DualSense)",
+    [UI_MENU_TRIGGER_EFFECT_DESC] = "Intensità degli effetti dei grilletti che seguono le azioni di DK: L2 vibra mentre rotola, R2 oppone resistenza mentre scava, trasporta, mira e lancia. 0% li disattiva.",
     [UI_MENU_RENHDRUM_SPEAKER] = "Volume altoparlante DualSense",
     [UI_MENU_RENHDRUM_SPEAKER_DESC] = "Volume dell'altoparlante del DualSense usato dall'aptica dettagliata di RenHDrum. Imposta 0% per silenziarlo mantenendo vibrazione aptica e grilletti adattivi.",
     [UI_MENU_SWITCH2] = "Controller Switch 2 (Bluetooth)",
@@ -3621,6 +3691,17 @@ static const char *const text_ja[UI_TEXT_COUNT] = {
     [UI_MENU_HUD_SHOWN] = "表示",
     [UI_MENU_HUD_DYNAMIC] = "自動で隠す",
     [UI_MENU_HUD_HIDDEN] = "非表示",
+    [UI_MENU_HUD_CONSUMABLES] = "HUDの消費アイテム",
+    [UI_MENU_HUD_CONSUMABLES_DESC] = "帰還バルーンとライフボトル、アドレナリンボトルを他のカウンターと別に設定します。「カウンターと同じ」はHUDカウンターに従います。「自動で隠す」では数が変わったときに4秒間表示します。「非表示」では常に隠します。\n\nすぐに反映されます。",
+    [UI_MENU_HUD_SAME] = "カウンターと同じ",
+    [UI_MENU_HUD_METER] = "HUDのゲージ",
+    [UI_MENU_HUD_METER_DESC] = "アドレナリンのリング、バナンザのバッジ、十字キーのガイドです。「自動で隠す」では、ゲージが増えたときや状態が変わったとき、変身できなかったときに4秒間表示します。「満タン時」はゲージが満タンになったときだけ4秒間表示します。どちらもLとRを押している間は表示します。「非表示」では常に隠します。\n\nすぐに反映されます。",
+    [UI_MENU_HUD_FULL] = "満タン時",
+    [UI_MENU_HUD_WHISTLE] = "口笛でHUD表示",
+    [UI_MENU_HUD_WHISTLE_DESC] = "Lを押している間と離してから1秒間、目的、または常に表示ではないすべての要素（すべて）を表示します。\n\nすぐに反映されます。",
+    [UI_MENU_HUD_ALL] = "すべて",
+    [UI_MENU_HUD_OPACITY] = "HUDの不透明度",
+    [UI_MENU_HUD_OPACITY_DESC] = "この一覧のHUD要素を表示するときの濃さです。100 % はゲーム本来の見た目です。ムービーやメニューの直後は一瞬だけ濃く表示されます。\n\nすぐに反映されます。",
     [UI_MENU_CRT] = "CRTフィルター",
     [UI_MENU_CRT_DESC] = "ゲームのHUDを含む完成した映像を、CRTモニターのような見た目にします。このメニューとオーバーレイには適用されません。"
                          "すぐに反映されます。\n\n"
@@ -3721,7 +3802,7 @@ static const char *const text_ja[UI_TEXT_COUNT] = {
                                  "セットアッププログラムのホーム画面からも、ファイルやフォルダーごとコピーできます。\n\n"
                                  "dkb.iniのamiibo_dirで、別のフォルダーを指定できます。",
 
-    [UI_MENU_VOLUME] = "音量", [UI_MENU_VOLUME_DESC] = "ゲーム全体の音量を調整します。0%にすると消音します。", [UI_MENU_MUSIC_VOLUME] = "音楽の音量", [UI_MENU_MUSIC_VOLUME_DESC] = "上の音量の範囲内で、音楽だけの音量を調整します。0にすると音楽はオフになり、効果音と音声はそのままです。",
+    [UI_MENU_VOLUME] = "音量", [UI_MENU_VOLUME_DESC] = "ゲーム全体の音量を調整します。0%にすると消音します。\n\n'<'を右クリックすると0%（消音）、'>'を右クリックすると100%になります。", [UI_MENU_MUSIC_VOLUME] = "音楽の音量", [UI_MENU_MUSIC_VOLUME_DESC] = "上の音量の範囲内で、音楽だけの音量を調整します。0にすると音楽はオフになり、効果音と音声はそのままです。\n\n'<'を右クリックすると0%（消音）、'>'を右クリックすると100%になります。",
     [UI_MENU_AUDIO_CHANNELS] = "音声出力",
     [UI_MENU_AUDIO_CHANNELS_DESC] = "ステレオまたは5.1サラウンドを選びます。「自動」では、既定のオーディオデバイスが6チャンネル以上に対応しているときに5.1を使います。",
     [UI_MENU_CHANNELS_AUTO] = "自動", [UI_MENU_CHANNELS_STEREO] = "ステレオ", [UI_MENU_CHANNELS_51] = "5.1サラウンド",
@@ -3752,6 +3833,9 @@ static const char *const text_ja[UI_TEXT_COUNT] = {
     [UI_MENU_RENHDRUM_DESC] = "ゲームのHD振動を、RenHDrumを通じてDualSense、Switch Pro、Xboxコントローラーで再生します。"
                               "「自動」では、RenHDrumのライブラリがゲームと同じ場所にあれば使います（セットアップがダウンロードします）。"
                               "「オフ」では読み込みません。サードパーティ製のSwitch Proコントローラーの動作がおかしいときなどに使ってください。次回の起動時に反映されます。",
+    [UI_MENU_TRIGGER_EFFECT_LEFT] = "L2トリガーの効果（DualSense）",
+    [UI_MENU_TRIGGER_EFFECT_RIGHT] = "R2トリガーの効果（DualSense）",
+    [UI_MENU_TRIGGER_EFFECT_DESC] = "DKの動きに合わせたトリガー効果の強さです。転がっている間はL2が振動し、掘る、運ぶ、狙う、投げるときはR2に抵抗がかかります。0%でオフになります。",
     [UI_MENU_RENHDRUM_SPEAKER] = "コントローラースピーカーの音量（DualSense）",
     [UI_MENU_RENHDRUM_SPEAKER_DESC] = "RenHDrumの高精細ハプティクスが使う、DualSenseコントローラーのスピーカーの音量です。"
                                       "0%にすると、ハプティクス振動とアダプティブトリガーはそのままで、コントローラーのスピーカーだけを消音します。",
@@ -4272,6 +4356,17 @@ static const char *const text_fr[UI_TEXT_COUNT] = {
     [UI_MENU_HUD_SHOWN] = "Affiché",
     [UI_MENU_HUD_DYNAMIC] = "Dynamique",
     [UI_MENU_HUD_HIDDEN] = "Masqué",
+    [UI_MENU_HUD_CONSUMABLES] = "Consommables de l'ATH",
+    [UI_MENU_HUD_CONSUMABLES_DESC] = "Les ballons de retour et les fioles de vie et d'adrénaline à part des autres compteurs. Comme les compteurs suit Compteurs de l'ATH. Dynamique réaffiche chacun pendant 4 secondes quand son nombre change. Masqué les garde cachés.\n\nS'applique immédiatement.",
+    [UI_MENU_HUD_SAME] = "Comme les compteurs",
+    [UI_MENU_HUD_METER] = "Jauge de l'ATH",
+    [UI_MENU_HUD_METER_DESC] = "L'anneau d'adrénaline, les badges Bananza et le guide de la croix directionnelle. Dynamique les réaffiche pendant 4 secondes quand l'anneau se remplit ou change, et quand la transformation est refusée. Quand pleine ne les montre que 4 secondes quand l'anneau est plein. Dans les deux cas, maintenir L et R les affiche. Masqué les garde cachés.\n\nS'applique immédiatement.",
+    [UI_MENU_HUD_FULL] = "Quand pleine",
+    [UI_MENU_HUD_WHISTLE] = "ATH au sifflet",
+    [UI_MENU_HUD_WHISTLE_DESC] = "Tant que L est maintenu, et une seconde après, réaffiche l'objectif, ou tous les éléments qui ne sont pas toujours affichés (tout).\n\nS'applique immédiatement.",
+    [UI_MENU_HUD_ALL] = "Tout",
+    [UI_MENU_HUD_OPACITY] = "Opacité de l'ATH",
+    [UI_MENU_HUD_OPACITY_DESC] = "L'intensité des éléments de l'ATH de ces lignes quand ils sont affichés. 100 % est l'apparence du jeu. Après une cinématique ou un menu, ils sont pleins un instant.\n\nS'applique immédiatement.",
     [UI_MENU_CRT] = "Filtre CRT",
     [UI_MENU_CRT_DESC] = "Donne à l'image finale, ATH du jeu compris, l'aspect d'un écran CRT. Ce menu et l'incrustation restent nets. "
                          "Le changement est immédiat.\n\n"
@@ -4372,7 +4467,7 @@ static const char *const text_fr[UI_TEXT_COUNT] = {
                                  "L'écran d'accueil du programme d'installation peut aussi y copier des fichiers ou un dossier entier.\n\n"
                                  "amiibo_dir dans dkb.ini désigne un autre dossier.",
 
-    [UI_MENU_VOLUME] = "Volume", [UI_MENU_VOLUME_DESC] = "Règle le volume général du jeu. Réglez-le sur 0 % pour couper le son du jeu.", [UI_MENU_MUSIC_VOLUME] = "Volume de la musique", [UI_MENU_MUSIC_VOLUME_DESC] = "La musique seule, en plus du volume ci-dessus. À 0, la musique est coupée ; les effets et les voix restent.",
+    [UI_MENU_VOLUME] = "Volume", [UI_MENU_VOLUME_DESC] = "Règle le volume général du jeu. Réglez-le sur 0 % pour couper le son du jeu.\n\nFaites un clic droit sur '<' pour couper le son (0 %) ou sur '>' pour passer à 100 %.", [UI_MENU_MUSIC_VOLUME] = "Volume de la musique", [UI_MENU_MUSIC_VOLUME_DESC] = "La musique seule, en plus du volume ci-dessus. À 0, la musique est coupée ; les effets et les voix restent.\n\nFaites un clic droit sur '<' pour couper la musique (0 %) ou sur '>' pour passer à 100 %.",
     [UI_MENU_AUDIO_CHANNELS] = "Sortie audio",
     [UI_MENU_AUDIO_CHANNELS_DESC] = "Choisissez Stéréo ou Surround 5.1. Automatique utilise le 5.1 lorsque votre périphérique audio par défaut prend en charge au moins six canaux.",
     [UI_MENU_CHANNELS_AUTO] = "Automatique", [UI_MENU_CHANNELS_STEREO] = "Stéréo", [UI_MENU_CHANNELS_51] = "Surround 5.1",
@@ -4401,6 +4496,9 @@ static const char *const text_fr[UI_TEXT_COUNT] = {
     [UI_MENU_RUMBLE_TRIGGERS_DESC] = "Active les vibrations des gâchettes sur les manettes Xbox compatibles.",
     [UI_MENU_RENHDRUM] = "Retour haptique détaillé (RenHDrum)",
     [UI_MENU_RENHDRUM_DESC] = "Restitue les vibrations HD du jeu avec RenHDrum sur les manettes DualSense, Switch Pro et Xbox. Automatique utilise la bibliothèque de RenHDrum lorsqu'elle se trouve à côté du jeu (l'installation la télécharge) ; Désactivé ne la charge jamais, par exemple si une manette Switch Pro tierce se comporte mal. S'applique au prochain démarrage.",
+    [UI_MENU_TRIGGER_EFFECT_LEFT] = "Effets de la gâchette L2 (DualSense)",
+    [UI_MENU_TRIGGER_EFFECT_RIGHT] = "Effets de la gâchette R2 (DualSense)",
+    [UI_MENU_TRIGGER_EFFECT_DESC] = "Intensité des effets de gâchette qui suivent les actions de DK : L2 vibre quand il roule, R2 résiste quand il creuse, porte, vise et lance. 0 % les désactive.",
     [UI_MENU_RENHDRUM_SPEAKER] = "Volume du haut-parleur de la manette (DualSense)",
     [UI_MENU_RENHDRUM_SPEAKER_DESC] = "Volume du haut-parleur de la manette DualSense utilisé par le retour haptique détaillé de RenHDrum. Réglez-le sur 0 % pour couper le haut-parleur de la manette tout en gardant les vibrations haptiques et les gâchettes adaptatives.",
     [UI_MENU_SWITCH2] = "Manettes Switch 2 (Bluetooth)",
@@ -4968,6 +5066,17 @@ static const char *const text_de[UI_TEXT_COUNT] = {
     [UI_MENU_HUD_SHOWN] = "Angezeigt",
     [UI_MENU_HUD_DYNAMIC] = "Dynamisch",
     [UI_MENU_HUD_HIDDEN] = "Versteckt",
+    [UI_MENU_HUD_CONSUMABLES] = "HUD-Verbrauchsgüter",
+    [UI_MENU_HUD_CONSUMABLES_DESC] = "Die Rückkehrballons sowie Lebens- und Adrenalinflaschen getrennt von den anderen Zählern. „Wie Zähler“ folgt den HUD-Zählern. „Dynamisch“ zeigt jeden für 4 Sekunden, wenn sich seine Zahl ändert. „Versteckt“ lässt sie aus.\n\nGilt sofort.",
+    [UI_MENU_HUD_SAME] = "Wie Zähler",
+    [UI_MENU_HUD_METER] = "HUD-Anzeige",
+    [UI_MENU_HUD_METER_DESC] = "Der Adrenalinring, die Bananza-Abzeichen und die Steuerkreuz-Hilfe. „Dynamisch“ zeigt sie für 4 Sekunden, wenn der Ring zunimmt oder sich ändert und bei abgelehnter Verwandlung. „Wenn voll“ zeigt sie nur 4 Sekunden lang, wenn der Ring voll wird. In beiden Fällen zeigt Halten von L und R sie. „Versteckt“ lässt sie aus.\n\nGilt sofort.",
+    [UI_MENU_HUD_FULL] = "Wenn voll",
+    [UI_MENU_HUD_WHISTLE] = "HUD beim Pfiff",
+    [UI_MENU_HUD_WHISTLE_DESC] = "Solange L gehalten wird und eine Sekunde danach, erscheint wieder das Ziel oder alle nicht immer angezeigten Elemente (alles).\n\nGilt sofort.",
+    [UI_MENU_HUD_ALL] = "Alles",
+    [UI_MENU_HUD_OPACITY] = "HUD-Deckkraft",
+    [UI_MENU_HUD_OPACITY_DESC] = "Wie kräftig die HUD-Elemente dieser Zeilen angezeigt werden. 100 % entspricht dem Spiel. Nach einer Zwischensequenz oder einem Menü sind sie kurz voll sichtbar.\n\nGilt sofort.",
     [UI_MENU_CRT] = "CRT-Filter",
     [UI_MENU_CRT_DESC] = "Gibt dem fertigen Bild, auch dem HUD des Spiels, den Look eines Röhrenbildschirms. "
                          "Dieses Menü und die Leistungsanzeige bleiben sauber. Wirkt sofort.\n\n"
@@ -5076,9 +5185,9 @@ static const char *const text_de[UI_TEXT_COUNT] = {
                                  "Ordner hineinkopieren.\n\n"
                                  "Mit amiibo_dir in dkb.ini legst du einen anderen Ordner fest.",
 
-    [UI_MENU_VOLUME] = "Lautstärke", [UI_MENU_VOLUME_DESC] = "Regelt die Gesamtlautstärke des Spiels. Bei 0 % ist das Spiel stumm.",
+    [UI_MENU_VOLUME] = "Lautstärke", [UI_MENU_VOLUME_DESC] = "Regelt die Gesamtlautstärke des Spiels. Bei 0 % ist das Spiel stumm.\n\nRechtsklick auf '<' schaltet stumm (0 %), Rechtsklick auf '>' stellt 100 % ein.",
     [UI_MENU_MUSIC_VOLUME] = "Musiklautstärke",
-    [UI_MENU_MUSIC_VOLUME_DESC] = "Nur die Musik, unterhalb der Lautstärke oben. Bei 0 ist die Musik aus, Effekte und Stimmen bleiben.",
+    [UI_MENU_MUSIC_VOLUME_DESC] = "Nur die Musik, unterhalb der Lautstärke oben. Bei 0 ist die Musik aus, Effekte und Stimmen bleiben.\n\nRechtsklick auf '<' schaltet die Musik stumm (0 %), Rechtsklick auf '>' stellt 100 % ein.",
     [UI_MENU_AUDIO_CHANNELS] = "Tonausgabe",
     [UI_MENU_AUDIO_CHANNELS_DESC] = "Wähle Stereo oder 5.1-Surround. „Automatisch“ nutzt 5.1, wenn dein Standard-Audiogerät "
                                     "mindestens sechs Kanäle unterstützt.",
@@ -5111,6 +5220,9 @@ static const char *const text_de[UI_TEXT_COUNT] = {
                               "wieder. „Automatisch“ nutzt die Bibliothek von RenHDrum, wenn sie neben dem Spiel liegt "
                               "(das Setup lädt sie herunter); „Aus“ lädt sie nie, zum Beispiel wenn ein Switch-Pro-Controller "
                               "eines Drittanbieters Probleme macht. Gilt ab dem nächsten Start.",
+    [UI_MENU_TRIGGER_EFFECT_LEFT] = "L2-Triggereffekte (DualSense)",
+    [UI_MENU_TRIGGER_EFFECT_RIGHT] = "R2-Triggereffekte (DualSense)",
+    [UI_MENU_TRIGGER_EFFECT_DESC] = "Stärke der Triggereffekte, die DKs Aktionen folgen: L2 vibriert, während er rollt, R2 leistet Widerstand, während er gräbt, trägt, zielt und wirft. 0 % schaltet sie aus.",
     [UI_MENU_RENHDRUM_SPEAKER] = "Lautstärke des Controller-Lautsprechers (DualSense)",
     [UI_MENU_RENHDRUM_SPEAKER_DESC] = "Lautstärke des DualSense-Lautsprechers, den das detaillierte Haptik-Feedback von RenHDrum "
                                       "nutzt. Bei 0 % ist der Controller-Lautsprecher stumm, Haptik-Vibration und adaptive "
@@ -5679,6 +5791,17 @@ static const char *const text_es[UI_TEXT_COUNT] = {
     [UI_MENU_HUD_SHOWN] = "Visible",
     [UI_MENU_HUD_DYNAMIC] = "Dinámico",
     [UI_MENU_HUD_HIDDEN] = "Oculto",
+    [UI_MENU_HUD_CONSUMABLES] = "Consumibles del HUD",
+    [UI_MENU_HUD_CONSUMABLES_DESC] = "Los globos de regreso y las botellas de vida y de adrenalina aparte de los demás contadores. Como los contadores sigue a Contadores del HUD. Dinámico muestra cada uno durante 4 segundos cuando cambia su número. Oculto los mantiene desactivados.\n\nSe aplica al instante.",
+    [UI_MENU_HUD_SAME] = "Como los contadores",
+    [UI_MENU_HUD_METER] = "Medidor del HUD",
+    [UI_MENU_HUD_METER_DESC] = "El anillo de adrenalina, las insignias Bananza y la guía de la cruceta. Dinámico los muestra durante 4 segundos cuando el anillo se carga o cambia, y si se rechaza la transformación. Cuando está lleno los muestra durante 4 segundos solo cuando el anillo se llena. En ambos, mantener L y R los muestra. Oculto los mantiene desactivados.\n\nSe aplica al instante.",
+    [UI_MENU_HUD_FULL] = "Cuando está lleno",
+    [UI_MENU_HUD_WHISTLE] = "HUD al silbar",
+    [UI_MENU_HUD_WHISTLE_DESC] = "Mientras se mantiene L, y un segundo después, vuelve a mostrar el objetivo, o todos los elementos que no se muestran siempre (todo).\n\nSe aplica al instante.",
+    [UI_MENU_HUD_ALL] = "Todo",
+    [UI_MENU_HUD_OPACITY] = "Opacidad del HUD",
+    [UI_MENU_HUD_OPACITY_DESC] = "Lo sólidos que se ven los elementos del HUD de estas filas cuando se muestran. 100 % es el aspecto del juego. Tras una escena o un menú se ven sólidos un instante.\n\nSe aplica al instante.",
     [UI_MENU_CRT] = "Filtro CRT",
     [UI_MENU_CRT_DESC] = "Da a la imagen terminada, incluido el HUD del juego, el aspecto de una pantalla CRT. Este menú y el indicador se mantienen limpios. "
                          "Cambia al instante.\n\n"
@@ -5779,7 +5902,7 @@ static const char *const text_es[UI_TEXT_COUNT] = {
                                  "La pantalla de inicio del programa de instalación también puede copiar en ella archivos o una carpeta entera.\n\n"
                                  "amiibo_dir en dkb.ini indica otra carpeta.",
 
-    [UI_MENU_VOLUME] = "Volumen", [UI_MENU_VOLUME_DESC] = "Ajusta el volumen general del juego. Ponlo al 0% para silenciar el juego.", [UI_MENU_MUSIC_VOLUME] = "Volumen de la música", [UI_MENU_MUSIC_VOLUME_DESC] = "Solo la música, por debajo del volumen anterior. En 0 la música se apaga y los efectos y las voces se mantienen.",
+    [UI_MENU_VOLUME] = "Volumen", [UI_MENU_VOLUME_DESC] = "Ajusta el volumen general del juego. Ponlo al 0% para silenciar el juego.\n\nHaz clic derecho en '<' para silenciar (0%) o en '>' para ponerlo al 100%.", [UI_MENU_MUSIC_VOLUME] = "Volumen de la música", [UI_MENU_MUSIC_VOLUME_DESC] = "Solo la música, por debajo del volumen anterior. En 0 la música se apaga y los efectos y las voces se mantienen.\n\nHaz clic derecho en '<' para silenciar (0%) o en '>' para subir al 100%.",
     [UI_MENU_AUDIO_CHANNELS] = "Salida de audio",
     [UI_MENU_AUDIO_CHANNELS_DESC] = "Elige Estéreo o sonido envolvente 5.1. Automático usa 5.1 cuando tu dispositivo de audio predeterminado admite al menos seis canales.",
     [UI_MENU_CHANNELS_AUTO] = "Automático", [UI_MENU_CHANNELS_STEREO] = "Estéreo", [UI_MENU_CHANNELS_51] = "Envolvente 5.1",
@@ -5808,6 +5931,9 @@ static const char *const text_es[UI_TEXT_COUNT] = {
     [UI_MENU_RUMBLE_TRIGGERS_DESC] = "Activa la vibración en los gatillos de los mandos Xbox compatibles.",
     [UI_MENU_RENHDRUM] = "Vibración detallada (RenHDrum)",
     [UI_MENU_RENHDRUM_DESC] = "Reproduce la vibración HD del juego mediante RenHDrum en mandos DualSense, Switch Pro y Xbox. Automático usa la biblioteca de RenHDrum cuando está junto al juego (la instalación la descarga); Desactivado no la carga nunca, por ejemplo si un mando Switch Pro de terceros falla. Se aplica en el próximo inicio.",
+    [UI_MENU_TRIGGER_EFFECT_LEFT] = "Efectos del gatillo L2 (DualSense)",
+    [UI_MENU_TRIGGER_EFFECT_RIGHT] = "Efectos del gatillo R2 (DualSense)",
+    [UI_MENU_TRIGGER_EFFECT_DESC] = "Intensidad de los efectos de gatillo que siguen las acciones de DK: L2 vibra mientras rueda, R2 opone resistencia mientras cava, carga, apunta y lanza. 0% los desactiva.",
     [UI_MENU_RENHDRUM_SPEAKER] = "Volumen del altavoz del mando (DualSense)",
     [UI_MENU_RENHDRUM_SPEAKER_DESC] = "Volumen del altavoz del mando DualSense que usa la vibración detallada de RenHDrum. Ponlo al 0% para silenciar el altavoz del mando conservando la vibración háptica y los gatillos adaptativos.",
     [UI_MENU_SWITCH2] = "Mandos de Switch 2 (Bluetooth)",
@@ -6320,6 +6446,17 @@ static const char *const text_nl[UI_TEXT_COUNT] = {
     [UI_MENU_HUD_SHOWN] = "Zichtbaar",
     [UI_MENU_HUD_DYNAMIC] = "Dynamisch",
     [UI_MENU_HUD_HIDDEN] = "Verborgen",
+    [UI_MENU_HUD_CONSUMABLES] = "HUD-verbruiksitems",
+    [UI_MENU_HUD_CONSUMABLES_DESC] = "De terugkeerballonnen en de levens- en adrenalineflesjes los van de andere tellers. Zoals tellers volgt HUD-tellers. Dynamisch brengt elke teller 4 seconden terug als het getal verandert. Verborgen houdt ze uit.\n\nGeldt direct.",
+    [UI_MENU_HUD_SAME] = "Zoals tellers",
+    [UI_MENU_HUD_METER] = "HUD-meter",
+    [UI_MENU_HUD_METER_DESC] = "De adrenalinering, de Bananza-badges en de hulp voor de richtingsknoppen. Dynamisch brengt ze 4 seconden terug als de ring groeit of verandert en bij een geweigerde transformatie. Als vol toont ze alleen 4 seconden wanneer de ring vol raakt. In beide gevallen toont L en R ingedrukt houden ze. Verborgen houdt ze uit.\n\nGeldt direct.",
+    [UI_MENU_HUD_FULL] = "Als vol",
+    [UI_MENU_HUD_WHISTLE] = "HUD bij fluiten",
+    [UI_MENU_HUD_WHISTLE_DESC] = "Zolang L ingedrukt is, en een seconde erna, komt het doel terug, of alle elementen die niet altijd zichtbaar zijn (alles).\n\nGeldt direct.",
+    [UI_MENU_HUD_ALL] = "Alles",
+    [UI_MENU_HUD_OPACITY] = "HUD-dekking",
+    [UI_MENU_HUD_OPACITY_DESC] = "Hoe stevig de HUD-elementen van deze regels zichtbaar zijn. 100 % is zoals in het spel. Na een tussenfilmpje of menu zijn ze even volledig zichtbaar.\n\nGeldt direct.",
     [UI_MENU_CRT] = "CRT-filter",
     [UI_MENU_CRT_DESC] = "Geeft het voltooide beeld, inclusief de HUD van het spel, de look van een CRT-scherm. Dit menu en de overlay blijven schoon. "
                          "Verandert direct.\n\n"
@@ -6420,7 +6557,7 @@ static const char *const text_nl[UI_TEXT_COUNT] = {
                                  "Ook het startscherm van het installatieprogramma kan bestanden of een hele map erin kopiëren.\n\n"
                                  "amiibo_dir in dkb.ini geeft een andere map op.",
 
-    [UI_MENU_VOLUME] = "Volume", [UI_MENU_VOLUME_DESC] = "Past het totale spelvolume aan. Zet het op 0% om het spel te dempen.", [UI_MENU_MUSIC_VOLUME] = "Muziekvolume", [UI_MENU_MUSIC_VOLUME_DESC] = "Alleen de muziek, onder het volume hierboven. Bij 0 is de muziek uit en blijven de effecten en stemmen.",
+    [UI_MENU_VOLUME] = "Volume", [UI_MENU_VOLUME_DESC] = "Past het totale spelvolume aan. Zet het op 0% om het spel te dempen.\n\nKlik met de rechtermuisknop op '<' om te dempen (0%) of op '>' voor 100%.", [UI_MENU_MUSIC_VOLUME] = "Muziekvolume", [UI_MENU_MUSIC_VOLUME_DESC] = "Alleen de muziek, onder het volume hierboven. Bij 0 is de muziek uit en blijven de effecten en stemmen.\n\nKlik met de rechtermuisknop op '<' om te dempen (0%) of op '>' voor 100%.",
     [UI_MENU_AUDIO_CHANNELS] = "Audio-uitvoer",
     [UI_MENU_AUDIO_CHANNELS_DESC] = "Kies Stereo of 5.1 surround. Automatisch gebruikt 5.1 als je standaard audioapparaat minstens zes kanalen ondersteunt.",
     [UI_MENU_CHANNELS_AUTO] = "Automatisch", [UI_MENU_CHANNELS_STEREO] = "Stereo", [UI_MENU_CHANNELS_51] = "5.1 surround",
@@ -6449,6 +6586,9 @@ static const char *const text_nl[UI_TEXT_COUNT] = {
     [UI_MENU_RUMBLE_TRIGGERS_DESC] = "Schakelt trilling in de triggers in op ondersteunde Xbox-controllers.",
     [UI_MENU_RENHDRUM] = "Gedetailleerde haptiek (RenHDrum)",
     [UI_MENU_RENHDRUM_DESC] = "Speelt de HD-trilling van het spel af via RenHDrum op DualSense-, Switch Pro- en Xbox-controllers. Automatisch gebruikt de bibliotheek van RenHDrum als die naast het spel staat (de installatie downloadt hem); Uit laadt hem nooit, bijvoorbeeld als een Switch Pro-pad van een andere fabrikant problemen geeft. Geldt bij de volgende start.",
+    [UI_MENU_TRIGGER_EFFECT_LEFT] = "L2-triggereffecten (DualSense)",
+    [UI_MENU_TRIGGER_EFFECT_RIGHT] = "R2-triggereffecten (DualSense)",
+    [UI_MENU_TRIGGER_EFFECT_DESC] = "Sterkte van de triggereffecten die de acties van DK volgen: L2 trilt terwijl hij rolt, R2 geeft weerstand terwijl hij graaft, draagt, richt en gooit. 0% zet ze uit.",
     [UI_MENU_RENHDRUM_SPEAKER] = "Volume controllerspeaker (DualSense)",
     [UI_MENU_RENHDRUM_SPEAKER_DESC] = "Volume van de speaker van de DualSense-controller die de gedetailleerde haptiek van RenHDrum gebruikt. Zet het op 0% om de controllerspeaker te dempen met behoud van haptische trilling en adaptieve triggers.",
     [UI_MENU_SWITCH2] = "Switch 2-controllers (Bluetooth)",
@@ -6982,6 +7122,17 @@ static const char *const text_zh_hant[UI_TEXT_COUNT] = {
     [UI_MENU_HUD_SHOWN] = "顯示",
     [UI_MENU_HUD_DYNAMIC] = "動態",
     [UI_MENU_HUD_HIDDEN] = "隱藏",
+    [UI_MENU_HUD_CONSUMABLES] = "HUD 消耗品",
+    [UI_MENU_HUD_CONSUMABLES_DESC] = "將返回氣球、生命與腎上腺素瓶和其他計數器分開設定。「同計數器」會跟隨 HUD 計數器。動態會在數字變化時重新顯示 4 秒。隱藏則一律不顯示。\n\n立即生效。",
+    [UI_MENU_HUD_SAME] = "同計數器",
+    [UI_MENU_HUD_METER] = "HUD 能量槽",
+    [UI_MENU_HUD_METER_DESC] = "腎上腺素環、Bananza 徽章與十字鍵提示。動態會在能量增加、狀態改變或變身被拒時重新顯示 4 秒。「集滿時」只在環集滿時顯示 4 秒。兩種模式下按住 L 和 R 都會顯示。隱藏則一律不顯示。\n\n立即生效。",
+    [UI_MENU_HUD_FULL] = "集滿時",
+    [UI_MENU_HUD_WHISTLE] = "吹哨時顯示 HUD",
+    [UI_MENU_HUD_WHISTLE_DESC] = "按住 L 期間與放開後 1 秒內，重新顯示目標，或所有並非一律顯示的元素（全部）。\n\n立即生效。",
+    [UI_MENU_HUD_ALL] = "全部",
+    [UI_MENU_HUD_OPACITY] = "HUD 不透明度",
+    [UI_MENU_HUD_OPACITY_DESC] = "以上各項 HUD 元素顯示時的濃淡。100 % 為遊戲原貌。過場動畫或選單結束後會短暫完全不透明。\n\n立即生效。",
     [UI_MENU_CRT] = "CRT 濾鏡",
     [UI_MENU_CRT_DESC] = "讓完成的畫面（包含遊戲 HUD）呈現 CRT 螢幕的外觀。此選單與效能資訊不受影響。"
                          "立即生效。\n\n"
@@ -7081,9 +7232,9 @@ static const char *const text_zh_hant[UI_TEXT_COUNT] = {
                                  "安裝程式的主畫面也可以將檔案或整個資料夾複製進去。\n\n"
                                  "可在 dkb.ini 中以 amiibo_dir 指定其他資料夾。",
 
-    [UI_MENU_VOLUME] = "音量", [UI_MENU_VOLUME_DESC] = "調整遊戲的整體音量。設為 0% 可讓遊戲靜音。",
+    [UI_MENU_VOLUME] = "音量", [UI_MENU_VOLUME_DESC] = "調整遊戲的整體音量。設為 0% 可讓遊戲靜音。\n\n右鍵點擊 '<' 可靜音（0%），右鍵點擊 '>' 可設為 100%。",
     [UI_MENU_MUSIC_VOLUME] = "音樂音量",
-    [UI_MENU_MUSIC_VOLUME_DESC] = "僅調整音樂，受上方音量影響。設為 0 時音樂關閉，音效與語音仍會保留。",
+    [UI_MENU_MUSIC_VOLUME_DESC] = "僅調整音樂，受上方音量影響。設為 0 時音樂關閉，音效與語音仍會保留。\n\n右鍵點擊 '<' 可靜音（0%），右鍵點擊 '>' 可設為 100%。",
     [UI_MENU_AUDIO_CHANNELS] = "音訊輸出",
     [UI_MENU_AUDIO_CHANNELS_DESC] = "選擇立體聲或 5.1 環繞聲。自動會在你的預設音訊裝置支援至少六個聲道時使用 5.1。",
     [UI_MENU_CHANNELS_AUTO] = "自動", [UI_MENU_CHANNELS_STEREO] = "立體聲", [UI_MENU_CHANNELS_51] = "5.1 環繞聲",
@@ -7112,6 +7263,9 @@ static const char *const text_zh_hant[UI_TEXT_COUNT] = {
     [UI_MENU_RENHDRUM_DESC] = "透過 RenHDrum，在 DualSense、Switch Pro 與 Xbox 手把上播放遊戲的 HD 震動。"
                               "自動會在 RenHDrum 的函式庫位於遊戲旁時使用它（安裝程式會下載）；"
                               "關閉則永遠不載入，例如第三方 Switch Pro 手把運作異常時。下次啟動時生效。",
+    [UI_MENU_TRIGGER_EFFECT_LEFT] = "L2 扳機效果 (DualSense)",
+    [UI_MENU_TRIGGER_EFFECT_RIGHT] = "R2 扳機效果 (DualSense)",
+    [UI_MENU_TRIGGER_EFFECT_DESC] = "跟隨 DK 動作的扳機效果強度：翻滾時 L2 震動，挖掘、搬運、瞄準和投擲時 R2 產生阻力。設為 0% 可關閉。",
     [UI_MENU_RENHDRUM_SPEAKER] = "手把喇叭音量 (DualSense)",
     [UI_MENU_RENHDRUM_SPEAKER_DESC] = "RenHDrum 細緻震動所使用的 DualSense 手把喇叭音量。"
                                       "設為 0% 可讓手把喇叭靜音，同時保留震動與自適應扳機。",
@@ -7643,6 +7797,17 @@ static const char *const text_ko[UI_TEXT_COUNT] = {
     [UI_MENU_HUD_SHOWN] = "표시",
     [UI_MENU_HUD_DYNAMIC] = "동적",
     [UI_MENU_HUD_HIDDEN] = "숨김",
+    [UI_MENU_HUD_CONSUMABLES] = "HUD 소모품",
+    [UI_MENU_HUD_CONSUMABLES_DESC] = "귀환 풍선과 생명 병, 아드레날린 병을 다른 카운터와 따로 설정해요. 카운터와 같게는 HUD 카운터를 따라요. 동적은 숫자가 바뀌면 4초 동안 다시 표시해요. 숨김은 계속 숨겨요.\n\n바로 적용돼요.",
+    [UI_MENU_HUD_SAME] = "카운터와 같게",
+    [UI_MENU_HUD_METER] = "HUD 게이지",
+    [UI_MENU_HUD_METER_DESC] = "아드레날린 링, 바난자 배지, 십자 버튼 안내예요. 동적은 링이 차거나 상태가 바뀔 때, 변신이 거부될 때 4초 동안 다시 표시해요. 가득 찰 때는 링이 가득 차는 순간에만 4초 동안 표시해요. 두 방식 모두 L과 R을 누르고 있으면 표시해요. 숨김은 계속 숨겨요.\n\n바로 적용돼요.",
+    [UI_MENU_HUD_FULL] = "가득 찰 때",
+    [UI_MENU_HUD_WHISTLE] = "휘파람 때 HUD",
+    [UI_MENU_HUD_WHISTLE_DESC] = "L을 누르는 동안과 뗀 뒤 1초 동안 목표, 또는 항상 표시가 아닌 모든 요소(전체)를 다시 표시해요.\n\n바로 적용돼요.",
+    [UI_MENU_HUD_ALL] = "전체",
+    [UI_MENU_HUD_OPACITY] = "HUD 불투명도",
+    [UI_MENU_HUD_OPACITY_DESC] = "위 항목의 HUD 요소가 보일 때의 진하기예요. 100 %는 게임 그대로예요. 컷신이나 메뉴 뒤에는 잠깐 완전히 진하게 보여요.\n\n바로 적용돼요.",
     [UI_MENU_CRT] = "CRT 필터",
     [UI_MENU_CRT_DESC] = "게임 HUD를 포함한 완성된 화면을 CRT 화면처럼 보이게 해요. 이 메뉴와 오버레이는 그대로 깔끔하게 표시돼요. "
                          "바로 적용돼요.\n\n"
@@ -7743,7 +7908,7 @@ static const char *const text_ko[UI_TEXT_COUNT] = {
                                  "설치 프로그램의 홈 화면에서도 파일이나 폴더 전체를 복사해 넣을 수 있어요.\n\n"
                                  "dkb.ini의 amiibo_dir로 다른 폴더를 지정할 수 있어요.",
 
-    [UI_MENU_VOLUME] = "음량", [UI_MENU_VOLUME_DESC] = "게임 전체 음량을 조절해요. 0%로 하면 게임이 음소거돼요.", [UI_MENU_MUSIC_VOLUME] = "음악 음량", [UI_MENU_MUSIC_VOLUME_DESC] = "위의 음량 안에서 음악만 조절해요. 0이면 음악이 꺼지고 효과음과 음성은 그대로예요.",
+    [UI_MENU_VOLUME] = "음량", [UI_MENU_VOLUME_DESC] = "게임 전체 음량을 조절해요. 0%로 하면 게임이 음소거돼요.\n\n'<'를 오른쪽 클릭하면 0%(음소거)로, '>'를 오른쪽 클릭하면 100%로 설정돼요.", [UI_MENU_MUSIC_VOLUME] = "음악 음량", [UI_MENU_MUSIC_VOLUME_DESC] = "위의 음량 안에서 음악만 조절해요. 0이면 음악이 꺼지고 효과음과 음성은 그대로예요.\n\n'<'를 오른쪽 클릭하면 0%(음소거)로, '>'를 오른쪽 클릭하면 100%로 설정돼요.",
     [UI_MENU_AUDIO_CHANNELS] = "오디오 출력",
     [UI_MENU_AUDIO_CHANNELS_DESC] = "스테레오 또는 5.1 서라운드를 선택해요. 자동은 기본 오디오 장치가 6채널 이상을 지원하면 5.1을 사용해요.",
     [UI_MENU_CHANNELS_AUTO] = "자동", [UI_MENU_CHANNELS_STEREO] = "스테레오", [UI_MENU_CHANNELS_51] = "5.1 서라운드",
@@ -7772,6 +7937,9 @@ static const char *const text_ko[UI_TEXT_COUNT] = {
     [UI_MENU_RUMBLE_TRIGGERS_DESC] = "지원되는 Xbox 컨트롤러의 트리거 진동을 켜요.",
     [UI_MENU_RENHDRUM] = "정밀 햅틱 (RenHDrum)",
     [UI_MENU_RENHDRUM_DESC] = "DualSense, Switch Pro, Xbox 컨트롤러에서 RenHDrum으로 게임의 HD 진동을 재생해요. 자동은 RenHDrum 라이브러리가 게임 옆에 있으면 사용해요(설치 프로그램이 내려받아요). 꺼짐은 절대 불러오지 않아요. 예를 들어 서드파티 Switch Pro 패드가 제대로 동작하지 않을 때 쓰세요. 다음 시작 때 적용돼요.",
+    [UI_MENU_TRIGGER_EFFECT_LEFT] = "L2 트리거 효과 (DualSense)",
+    [UI_MENU_TRIGGER_EFFECT_RIGHT] = "R2 트리거 효과 (DualSense)",
+    [UI_MENU_TRIGGER_EFFECT_DESC] = "DK의 동작을 따라가는 트리거 효과의 세기예요. 구르는 동안 L2가 진동하고, 파고 들고 조준하고 던질 때 R2에 저항이 생겨요. 0%로 하면 꺼져요.",
     [UI_MENU_RENHDRUM_SPEAKER] = "컨트롤러 스피커 음량 (DualSense)",
     [UI_MENU_RENHDRUM_SPEAKER_DESC] = "RenHDrum의 정밀 햅틱이 사용하는 DualSense 컨트롤러 스피커의 음량이에요. 0%로 하면 햅틱 진동과 어댑티브 트리거는 유지한 채 컨트롤러 스피커만 음소거돼요.",
     [UI_MENU_SWITCH2] = "Switch 2 컨트롤러 (Bluetooth)",
@@ -8298,6 +8466,17 @@ static const char *const text_pl[UI_TEXT_COUNT] = {
     [UI_MENU_HUD_SHOWN] = "Widoczne",
     [UI_MENU_HUD_DYNAMIC] = "Dynamiczne",
     [UI_MENU_HUD_HIDDEN] = "Ukryte",
+    [UI_MENU_HUD_CONSUMABLES] = "Zapasy w interfejsie",
+    [UI_MENU_HUD_CONSUMABLES_DESC] = "Balony powrotu oraz butelki życia i adrenaliny osobno od pozostałych liczników. Jak liczniki stosuje ustawienie Liczniki interfejsu. Dynamiczne przywraca każdy na 4 sekundy, gdy zmieni się jego wartość. Ukryte wyłącza je na stałe.\n\nZmiana działa od razu.",
+    [UI_MENU_HUD_SAME] = "Jak liczniki",
+    [UI_MENU_HUD_METER] = "Wskaźnik w interfejsie",
+    [UI_MENU_HUD_METER_DESC] = "Pierścień adrenaliny, odznaki Bananza i podpowiedź krzyżaka. Dynamiczne przywraca je na 4 sekundy, gdy pierścień rośnie lub się zmienia oraz po odmowie przemiany. Gdy pełny pokazuje je na 4 sekundy tylko wtedy, gdy pierścień się zapełni. W obu trybach przytrzymanie L i R je pokazuje. Ukryte wyłącza je na stałe.\n\nZmiana działa od razu.",
+    [UI_MENU_HUD_FULL] = "Gdy pełny",
+    [UI_MENU_HUD_WHISTLE] = "Interfejs na gwizd",
+    [UI_MENU_HUD_WHISTLE_DESC] = "Gdy przytrzymujesz L, i przez sekundę po puszczeniu, przywraca cel albo wszystkie elementy, które nie są zawsze widoczne (wszystko).\n\nZmiana działa od razu.",
+    [UI_MENU_HUD_ALL] = "Wszystko",
+    [UI_MENU_HUD_OPACITY] = "Krycie interfejsu",
+    [UI_MENU_HUD_OPACITY_DESC] = "Jak wyraźne są elementy interfejsu z tych pozycji, gdy są widoczne. 100 % to wygląd z gry. Po przerywniku lub menu przez chwilę są w pełni widoczne.\n\nZmiana działa od razu.",
     [UI_MENU_CRT] = "Filtr CRT",
     [UI_MENU_CRT_DESC] = "Nadaje gotowemu obrazowi, razem z interfejsem gry, wygląd ekranu CRT. To menu i nakładka pozostają czyste. "
                          "Zmiana działa od razu.\n\n"
@@ -8398,7 +8577,7 @@ static const char *const text_pl[UI_TEXT_COUNT] = {
                                  "Ekran główny programu instalacyjnego też potrafi skopiować do niego pliki lub cały folder.\n\n"
                                  "amiibo_dir w dkb.ini wskazuje inny folder.",
 
-    [UI_MENU_VOLUME] = "Głośność", [UI_MENU_VOLUME_DESC] = "Reguluje ogólną głośność gry. Ustaw 0%, aby wyciszyć grę.", [UI_MENU_MUSIC_VOLUME] = "Głośność muzyki", [UI_MENU_MUSIC_VOLUME_DESC] = "Sama muzyka, w ramach powyższej głośności. Przy 0 muzyka jest wyłączona, a efekty i głosy pozostają.",
+    [UI_MENU_VOLUME] = "Głośność", [UI_MENU_VOLUME_DESC] = "Reguluje ogólną głośność gry. Ustaw 0%, aby wyciszyć grę.\n\nKliknij prawym przyciskiem myszy '<', aby wyciszyć (0%), lub '>', aby ustawić 100%.", [UI_MENU_MUSIC_VOLUME] = "Głośność muzyki", [UI_MENU_MUSIC_VOLUME_DESC] = "Sama muzyka, w ramach powyższej głośności. Przy 0 muzyka jest wyłączona, a efekty i głosy pozostają.\n\nKliknij prawym przyciskiem myszy '<', aby wyciszyć (0%), lub '>', aby ustawić 100%.",
     [UI_MENU_AUDIO_CHANNELS] = "Wyjście dźwięku",
     [UI_MENU_AUDIO_CHANNELS_DESC] = "Wybierz stereo lub dźwięk przestrzenny 5.1. Automatycznie używa 5.1, gdy twoje domyślne urządzenie audio obsługuje co najmniej sześć kanałów.",
     [UI_MENU_CHANNELS_AUTO] = "Automatycznie", [UI_MENU_CHANNELS_STEREO] = "Stereo", [UI_MENU_CHANNELS_51] = "Dźwięk przestrzenny 5.1",
@@ -8427,6 +8606,9 @@ static const char *const text_pl[UI_TEXT_COUNT] = {
     [UI_MENU_RUMBLE_TRIGGERS_DESC] = "Włącza wibracje w spustach obsługiwanych kontrolerów Xbox.",
     [UI_MENU_RENHDRUM] = "Szczegółowa wibracja (RenHDrum)",
     [UI_MENU_RENHDRUM_DESC] = "Odtwarza wibracje HD z gry przez RenHDrum na kontrolerach DualSense, Switch Pro i Xbox. Automatycznie używa biblioteki RenHDrum, gdy leży obok gry (instalator ją pobiera); Wył. nigdy jej nie ładuje, na przykład gdy zewnętrzny pad Switch Pro działa nieprawidłowo. Zmiana zadziała przy następnym uruchomieniu.",
+    [UI_MENU_TRIGGER_EFFECT_LEFT] = "Efekty spustu L2 (DualSense)",
+    [UI_MENU_TRIGGER_EFFECT_RIGHT] = "Efekty spustu R2 (DualSense)",
+    [UI_MENU_TRIGGER_EFFECT_DESC] = "Siła efektów spustów, które podążają za działaniami DK: L2 wibruje, gdy się toczy, a R2 stawia opór, gdy kopie, niesie, celuje i rzuca. 0% je wyłącza.",
     [UI_MENU_RENHDRUM_SPEAKER] = "Głośność głośnika kontrolera (DualSense)",
     [UI_MENU_RENHDRUM_SPEAKER_DESC] = "Głośność głośnika kontrolera DualSense używanego przez szczegółową wibrację RenHDrum. Ustaw 0%, aby wyciszyć głośnik kontrolera, zachowując wibracje haptyczne i adaptacyjne spusty.",
     [UI_MENU_SWITCH2] = "Kontrolery Switch 2 (Bluetooth)",
@@ -8949,6 +9131,17 @@ static const char *const text_th[UI_TEXT_COUNT] = {
     [UI_MENU_HUD_SHOWN] = "แสดง",
     [UI_MENU_HUD_DYNAMIC] = "ไดนามิก",
     [UI_MENU_HUD_HIDDEN] = "ซ่อน",
+    [UI_MENU_HUD_CONSUMABLES] = "ของใช้บน HUD",
+    [UI_MENU_HUD_CONSUMABLES_DESC] = "ตั้งค่าบอลลูนกลับ ขวดชีวิต และขวดอะดรีนาลีนแยกจากตัวนับอื่น เหมือนตัวนับจะใช้ค่าของตัวนับ HUD ไดนามิกจะแสดงอีกครั้ง 4 วินาทีเมื่อตัวเลขเปลี่ยน ซ่อนจะไม่แสดงเลย\n\nมีผลทันที",
+    [UI_MENU_HUD_SAME] = "เหมือนตัวนับ",
+    [UI_MENU_HUD_METER] = "เกจบน HUD",
+    [UI_MENU_HUD_METER_DESC] = "วงอะดรีนาลีน ตรา Bananza และคำแนะนำปุ่มทิศทาง ไดนามิกจะแสดงอีกครั้ง 4 วินาทีเมื่อเกจเพิ่มหรือเปลี่ยน และเมื่อแปลงร่างไม่ได้ เมื่อเต็มจะแสดง 4 วินาทีเฉพาะตอนเกจเต็ม ทั้งสองแบบ กด L และ R ค้างไว้เพื่อแสดง ซ่อนจะไม่แสดงเลย\n\nมีผลทันที",
+    [UI_MENU_HUD_FULL] = "เมื่อเต็ม",
+    [UI_MENU_HUD_WHISTLE] = "HUD เมื่อผิวปาก",
+    [UI_MENU_HUD_WHISTLE_DESC] = "ขณะกด L ค้าง และอีก 1 วินาทีหลังปล่อย จะแสดงเป้าหมาย หรือทุกส่วนที่ไม่ได้แสดงตลอด (ทั้งหมด)\n\nมีผลทันที",
+    [UI_MENU_HUD_ALL] = "ทั้งหมด",
+    [UI_MENU_HUD_OPACITY] = "ความทึบของ HUD",
+    [UI_MENU_HUD_OPACITY_DESC] = "ความชัดของส่วน HUD ในรายการเหล่านี้เมื่อแสดง 100 % คือแบบของเกม หลังคัตซีนหรือเมนูจะชัดเต็มที่ชั่วครู่\n\nมีผลทันที",
     [UI_MENU_CRT] = "ตัวกรอง CRT",
     [UI_MENU_CRT_DESC] = "ทำให้ภาพสุดท้าย รวมถึง HUD ของเกม ดูเหมือนจอ CRT เมนูนี้และข้อมูลประสิทธิภาพจะยังคงสะอาด "
                          "มีผลทันที\n\n"
@@ -9049,7 +9242,7 @@ static const char *const text_th[UI_TEXT_COUNT] = {
                                  "หน้าแรกของโปรแกรมติดตั้งก็คัดลอกไฟล์หรือทั้งโฟลเดอร์เข้าไปได้เช่นกัน\n\n"
                                  "amiibo_dir ใน dkb.ini ใช้ระบุโฟลเดอร์อื่น",
 
-    [UI_MENU_VOLUME] = "ระดับเสียง", [UI_MENU_VOLUME_DESC] = "ปรับระดับเสียงรวมของเกม ตั้งเป็น 0% เพื่อปิดเสียงเกม", [UI_MENU_MUSIC_VOLUME] = "ระดับเสียงเพลง", [UI_MENU_MUSIC_VOLUME_DESC] = "เฉพาะเพลง ภายใต้ระดับเสียงด้านบน เมื่อเป็น 0 เพลงจะปิด แต่เสียงเอฟเฟกต์และเสียงพูดยังอยู่",
+    [UI_MENU_VOLUME] = "ระดับเสียง", [UI_MENU_VOLUME_DESC] = "ปรับระดับเสียงรวมของเกม ตั้งเป็น 0% เพื่อปิดเสียงเกม\n\nคลิกขวาที่ '<' เพื่อปิดเสียง (0%) หรือคลิกขวาที่ '>' เพื่อตั้งเป็น 100%", [UI_MENU_MUSIC_VOLUME] = "ระดับเสียงเพลง", [UI_MENU_MUSIC_VOLUME_DESC] = "เฉพาะเพลง ภายใต้ระดับเสียงด้านบน เมื่อเป็น 0 เพลงจะปิด แต่เสียงเอฟเฟกต์และเสียงพูดยังอยู่\n\nคลิกขวาที่ '<' เพื่อปิดเสียง (0%) หรือคลิกขวาที่ '>' เพื่อตั้งเป็น 100%",
     [UI_MENU_AUDIO_CHANNELS] = "เอาต์พุตเสียง",
     [UI_MENU_AUDIO_CHANNELS_DESC] = "เลือกสเตอริโอหรือเซอร์ราวด์ 5.1 อัตโนมัติจะใช้ 5.1 เมื่ออุปกรณ์เสียงเริ่มต้นของคุณรองรับอย่างน้อยหกช่องสัญญาณ",
     [UI_MENU_CHANNELS_AUTO] = "อัตโนมัติ", [UI_MENU_CHANNELS_STEREO] = "สเตอริโอ", [UI_MENU_CHANNELS_51] = "เซอร์ราวด์ 5.1",
@@ -9078,6 +9271,9 @@ static const char *const text_th[UI_TEXT_COUNT] = {
     [UI_MENU_RUMBLE_TRIGGERS_DESC] = "เปิดการสั่นในทริกเกอร์บนคอนโทรลเลอร์ Xbox ที่รองรับ",
     [UI_MENU_RENHDRUM] = "แฮปติกละเอียด (RenHDrum)",
     [UI_MENU_RENHDRUM_DESC] = "เล่นการสั่น HD ของเกมผ่าน RenHDrum บนคอนโทรลเลอร์ DualSense, Switch Pro และ Xbox อัตโนมัติจะใช้ไลบรารีของ RenHDrum เมื่ออยู่ข้างเกม (โปรแกรมติดตั้งจะดาวน์โหลดให้) ปิดจะไม่โหลดเลย เช่น เมื่อจอย Switch Pro ของผู้ผลิตอื่นทำงานผิดปกติ มีผลเมื่อเริ่มเกมครั้งถัดไป",
+    [UI_MENU_TRIGGER_EFFECT_LEFT] = "เอฟเฟกต์ทริกเกอร์ L2 (DualSense)",
+    [UI_MENU_TRIGGER_EFFECT_RIGHT] = "เอฟเฟกต์ทริกเกอร์ R2 (DualSense)",
+    [UI_MENU_TRIGGER_EFFECT_DESC] = "ความแรงของเอฟเฟกต์ทริกเกอร์ที่ตามการกระทำของ DK: L2 สั่นขณะกลิ้ง ส่วน R2 มีแรงต้านขณะขุด แบก เล็ง และขว้าง ตั้งเป็น 0% เพื่อปิด",
     [UI_MENU_RENHDRUM_SPEAKER] = "ระดับเสียงลำโพงคอนโทรลเลอร์ (DualSense)",
     [UI_MENU_RENHDRUM_SPEAKER_DESC] = "ระดับเสียงของลำโพงคอนโทรลเลอร์ DualSense ที่ใช้โดยแฮปติกละเอียดของ RenHDrum ตั้งเป็น 0% เพื่อปิดเสียงลำโพงคอนโทรลเลอร์ โดยยังคงการสั่นแบบแฮปติกและอะแดปทีฟทริกเกอร์",
     [UI_MENU_SWITCH2] = "คอนโทรลเลอร์ Switch 2 (บลูทูธ)",
