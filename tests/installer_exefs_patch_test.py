@@ -21,11 +21,15 @@ PAGE = 0x1000
 
 def fake_nso(build_id=BID, text=None, compress=(0,)):
     """A 3-page NSO: .text, .rodata, .data of one page each; the segments in `compress` are LZ4 compressed. It has a
-    MOD0 at 0x80 and an empty dynamic section at the start of .data, so recomp/nso.py loads it."""
+    MOD0 at 0x80 and, at the start of .data, a dynamic section with an empty symbol table, so a mod's module of it
+    passes exefs_patch.check_loadable."""
     text = bytearray(text or bytes(range(256)) * 16)
     text[4:8] = (0x80).to_bytes(4, 'little')
     text[0x80:0x9C] = b'MOD0' + struct.pack('<6i', 2 * PAGE - 0x80, 0, 0, 0, 0, 0)
-    segs = [bytes(text), b'R' * PAGE, bytes(16) + b'D' * (PAGE - 16)]
+    # DT_HASH, DT_STRTAB, DT_SYMTAB, DT_NULL; then nbucket 0 and nchain 1, the null symbol and the empty string
+    dynamic = struct.pack('<8Q', 4, 2 * PAGE + 64, 5, 2 * PAGE + 96, 6, 2 * PAGE + 72, 0, 0)
+    dynamic += struct.pack('<2I', 0, 1) + bytes(24) + bytes(8)
+    segs = [bytes(text), b'R' * PAGE, dynamic + b'D' * (PAGE - len(dynamic))]
     header, body, at, flags = bytearray(0x100), b'', 0x100, 0
     header[:4] = b'NSO0'
     for i, seg in enumerate(segs):
@@ -123,6 +127,21 @@ class ExefsPatchTest(unittest.TestCase):
         gen = Path(self.tmp.name) / 'gen'
         gen.mkdir()
         self.assertEqual(ep.write_modules(self.dest, gen), [])
+
+    def test_subsdk_the_game_would_stop_on_is_skipped(self):
+        self.mod_code_on()
+        def broken(at, value):   # 8 bytes of an uncompressed module's .data changed
+            data = bytearray(fake_nso(compress=()))
+            struct.pack_into('<Q', data, 0x100 + 2 * PAGE + at, value)
+            return bytes(data)
+        unaligned = bytearray(fake_nso(compress=()))
+        struct.pack_into('<I', unaligned, 0x10 + 0x20 + 4, 2 * PAGE + 8)
+        cases = [broken(0, 0x99), broken(16, 0x99), broken(32, 0x99), bytes(unaligned)]   # no hash, strtab, symtab
+        for i, data in enumerate(cases):
+            self.put(f'bad{i}', f'exefs/subsdk{i}', data)
+        applied, out, rep = self.run_apply()
+        self.assertEqual(sorted(w[1]['mod'] for w in rep.warnings), [f'bad{i}' for i in range(len(cases))])
+        self.assertEqual(list(out.iterdir()), [])
 
     def test_mod_adds_a_subsdk(self):
         self.mod_code_on()

@@ -357,7 +357,8 @@ def check_writes(nso, writes, sites):
 
 def read_module(exefs, name, path):
     """The bytes of a mod's module; raises when setup cannot build it: the game has that module, the header asks for
-    too much memory, or the lifter's loader (recomp/nso.py) cannot read it."""
+    too much memory, the lifter's loader (recomp/nso.py) cannot read it, or the game would stop loading it
+    (check_loadable)."""
     if (Path(exefs) / name).exists():
         raise PatchError(f'the game has its own {name}; replacing it is not supported')
     raw = path.read_bytes()
@@ -368,8 +369,26 @@ def read_module(exefs, name, path):
     spec = importlib.util.spec_from_file_location('recomp_nso', Path(__file__).resolve().parents[1] / 'recomp' / 'nso.py')
     nso = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(nso)
-    nso.Nso(path)
+    check_loadable(Nso(raw), nso.Nso(path))
     return raw
+
+
+def check_loadable(own, lifted):
+    """Raise for what runtime/loader.c load_module and relocation stop the game at start on. own: this file's Nso, which
+    has already refused a segment outside the file; lifted: recomp/nso.py's, which has read MOD0 and the relocations."""
+    (_, text), (ro_off, ro), (data_off, _) = own.segs
+    if data_off & 0xFFF or ro_off < own.segs[0][0] + len(text) or ro_off + len(ro) > data_off:
+        raise PatchError('its segments are out of order, or .data does not start on a page')
+    # DT_STRTAB, DT_SYMTAB, and DT_HASH or DT_GNU_HASH
+    if not ({5, 6} <= lifted.dyn.keys() and {4, 0x6FFFFEF5} & lifted.dyn.keys()):
+        raise PatchError('it lacks DT_SYMTAB, DT_STRTAB or a symbol hash')
+    if any(name == 'nnMain' and shndx for name, _, shndx, _, _ in lifted.syms):
+        raise PatchError('it defines nnMain')
+    for offset, kind, symbol, _ in lifted.relocs:
+        if not data_off <= offset <= lifted.size - 8:
+            raise PatchError(f'a relocation writes {offset:#x}, outside .data')
+        if kind != 1027 and (kind not in (257, 1025, 1026) or not 0 < symbol < len(lifted.syms)):   # 1027: RELATIVE
+            raise PatchError(f'a relocation of type {kind} names symbol {symbol}')
 
 
 def apply(dest, exefs, out, table, reporter, modules=MODULES):
