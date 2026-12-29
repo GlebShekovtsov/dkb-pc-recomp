@@ -396,8 +396,9 @@ extends the background panes downwards (flat colours and captures) or in both ax
 The edge HUD is for wider screens only. Shapes
 taller than 16:10 (4:3, 5:4) are not accepted.
 
-On 3.2.0 a menu that copies a part of the picture behind it (the wardrobe's strips above and below its item list) reads
-that part from the centred 16:9 area too, on wider and taller displays alike: the `dkbwide` site at main+30bd98 (#760).
+A menu that copies a part of the picture behind it (the wardrobe's strips above and below its item list) reads that part
+from the centred 16:9 area too, on wider and taller displays alike: the `dkbwide` site at main+30bd98 on 3.2.0 and
+main+2e9fb0 on 1.0.0 (#760).
 
 The original virtual-display functions return 2880x1620 (16:9); this remains the
 default when no resolution is selected. These dimensions do not establish the native

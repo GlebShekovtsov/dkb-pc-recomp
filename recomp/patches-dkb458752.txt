@@ -104,7 +104,7 @@ site dkbwide main 170e2f4 97a68c08 adbf47f0 f81f0fe8 @page:x8 3dc00030 bd411511 
 # +0x114 and +0x11c, it scales the source about the screen's centre as the projection does the panes. A pane of the
 # full 1920x1080 or more keeps the whole screen (tools/dkb_wide_layout.py widens the panes that show those captures).
 # v3 to v5, v7 and x10 are free here: the call to main+30cb64 that follows takes none of them.
-site dkbwide main 30bd98 2d070be6 @page:x10 bd411544 bd411d45 1e2e1003 1e2278c7 7e23e4e7 6ea71c64 6ea71c65 1e2418c6 1e251842 2d070be6  # stp s6, s2, [sp, #0x38]  [3.2.0 only]
+site dkbwide main 30bd98 2d070be6 @page:x10 bd411544 bd411d45 1e2e1003 1e2278c7 7e23e4e7 6ea71c64 6ea71c65 1e2418c6 1e251842 2d070be6  # stp s6, s2, [sp, #0x38]  [1.0.0 2e9fb0]
 
 # Vert+ for displays taller than 16:9 (runtime/dkb_wide.c vert_plus, set on only for them). The camera's projection
 # update turns the vertical field of view in degrees (CameraPoseUpdater +0x104) into radians with this fmul, then
