@@ -22,6 +22,7 @@ from installer.layout import Layout
 
 sys.path.insert(0, str(ROOT / 'tests'))
 from nup_extract_check import build as build_nup  # noqa: E402  synthetic NUP containers
+from installer_exefs_patch_test import fake_nso  # noqa: E402
 
 
 def symlinks_allowed():
@@ -110,11 +111,12 @@ out.mkdir(parents=True); raw=('synthetic '+a[a.index(opt)+1]).encode(); (out/'re
         (self.root / 'recomp/gen.py').write_text('''
 import json, pathlib, sys
 a=sys.argv; out=pathlib.Path(a[a.index('--out')+1])
-assert a[a.index('--modules')+1]=='main,sdk'
+names=a[a.index('--modules')+1].split(',')
+assert names[0]=='main' and names[-1]=='sdk'
 assert pathlib.Path(a[a.index('--patches')+1]).name=='patches-dkb100.txt'
 out.mkdir(parents=True,exist_ok=True)
 (out/'layout.json').write_text('{}'); (out/'patches.h').write_text('// synthetic')
-for name in ('main','sdk'):
+for name in names:
     (out/name).mkdir(exist_ok=True)
     (out/name/(name+'_0000.c')).write_text('// synthetic fixture, no game code')
     (out/name/'manifest.json').write_text(json.dumps({'chunks':[name+'_0000.c'],'stats':{'patched_sites':1}}))
@@ -819,6 +821,57 @@ assert '--full-build' in a and pathlib.Path(a[a.index('--expected')+1]).name=='e
         self.assertEqual(self.calls, [])
         self.assertEqual({e['step'] for e in events if e['type']=='step' and e['state']=='skipped'},
                          {'dkb_data','dkb_aoc_folder','dkb_translator','lift','compile','dkb_shaders','dkb_wide','dkb_prompts','dkb_fsr4','dkb_fsr4fi','dkb_dlss','dkb_renhdrum','dkb_verify'})
+
+    def test_mod_modules_reach_the_install_only_with_the_exe_built_from_them(self):
+        self.assertEqual(self.run_install()[0], 0)
+        def put(mod, name, data):
+            path = self.dest / 'mods' / mod / 'exefs' / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+        def modules(step):
+            command = next(c for s, c in self.calls if s == step)
+            return command[command.index('--modules') + 1]
+        broken = bytearray(fake_nso(compress=()))
+        broken[0x100 + 0x80:0x100 + 0x84] = b'XXXX'   # an NSO without MOD0
+        put('good', 'subsdk0', fake_nso())
+        put('bad', 'subsdk1', bytes(broken))
+        with (self.dest / 'dkb.ini').open('a') as out:
+            out.write('\nmod_code = 1\n')
+        self.calls.clear()
+        code, events = self.run_install()
+        self.assertEqual(code, 0, events)
+        self.assertEqual((modules('lift'), modules('compile')), ('main,subsdk0,sdk', 'main,subsdk0,sdk'))
+        self.assertEqual([p.name for p in (self.dest / 'mod-exefs').iterdir()], ['subsdk0'])
+        self.calls.clear()
+        self.assertEqual(self.run_install()[0], 0)
+        self.assertEqual(self.calls, [])   # the skipped module does not make the lift look stale
+
+        def cancel(ctx, step, command):
+            if step == 'compile':
+                raise KeyboardInterrupt
+        old = (self.dest / 'mod-exefs' / 'subsdk0').read_bytes()
+        put('good', 'subsdk0', fake_nso(build_id=b'\x33' * 32))
+        self.assertEqual(self.run_install(cancel)[0], 3)
+        self.assertEqual((self.dest / 'mod-exefs' / 'subsdk0').read_bytes(), old)
+
+        copy = b.copy_file
+        def game_open(src, dst):
+            if Path(dst).name == 'dkb' + b.EXE:
+                raise b.InstallError('compile.exe_in_use', path=str(dst))
+            copy(src, dst)
+        with patch.object(b, 'copy_file', side_effect=game_open):
+            self.assertEqual(self.run_install()[0], 1)
+        self.assertEqual((self.dest / 'mod-exefs' / 'subsdk0').read_bytes(), old)
+
+        self.assertEqual(self.run_install()[0], 0)
+        new = (self.dest / 'mod-exefs' / 'subsdk0').read_bytes()
+        self.assertNotEqual(new, old)
+        for damage in (lambda p: p.write_bytes(b'other'), lambda p: p.unlink()):
+            damage(self.dest / 'mod-exefs' / 'subsdk0')
+            self.calls.clear()
+            self.assertEqual(self.run_install()[0], 0)
+            self.assertIn('compile', [step for step, _ in self.calls])
+            self.assertEqual((self.dest / 'mod-exefs' / 'subsdk0').read_bytes(), new)
 
     def test_update_reuses_installed_romfs_without_rescanning_sources(self):
         self.assertEqual(self.run_install()[0], 0)

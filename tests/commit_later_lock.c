@@ -53,6 +53,7 @@ int cfg_bool(const char *name) { return !strcmp(name, "DKB_HEAP_LAZY"); }
 uint64_t res_heap_extra_bytes(void) { return 0; }
 int ldr_count(void) { return 0; }
 const RtLoaded *ldr_module(int i) { (void)i; return NULL; }
+bool ldr_is_mod_module(const char *n) { (void)n; return false; }
 Cpu *kern_cpu(void) { return NULL; }
 uint64_t perf_ph_begin(void) { return 0; }
 void perf_ph_end(int part, uint64_t t0) { (void)part; (void)t0; }

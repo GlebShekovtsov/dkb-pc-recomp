@@ -21,11 +21,15 @@ PAGE = 0x1000
 
 def fake_nso(build_id=BID, text=None, compress=(0,)):
     """A 3-page NSO: .text, .rodata, .data of one page each; the segments in `compress` are LZ4 compressed. It has a
-    MOD0 at 0x80 and an empty dynamic section at the start of .data, so recomp/nso.py loads it."""
+    MOD0 at 0x80 and, at the start of .data, a dynamic section with an empty symbol table, so a mod's module of it
+    passes exefs_patch.check_loadable."""
     text = bytearray(text or bytes(range(256)) * 16)
     text[4:8] = (0x80).to_bytes(4, 'little')
     text[0x80:0x9C] = b'MOD0' + struct.pack('<6i', 2 * PAGE - 0x80, 0, 0, 0, 0, 0)
-    segs = [bytes(text), b'R' * PAGE, bytes(16) + b'D' * (PAGE - 16)]
+    # DT_HASH, DT_STRTAB, DT_SYMTAB, DT_NULL; then nbucket 0 and nchain 1, the null symbol and the empty string
+    dynamic = struct.pack('<8Q', 4, 2 * PAGE + 64, 5, 2 * PAGE + 96, 6, 2 * PAGE + 72, 0, 0)
+    dynamic += struct.pack('<2I', 0, 1) + bytes(24) + bytes(8)
+    segs = [bytes(text), b'R' * PAGE, dynamic + b'D' * (PAGE - len(dynamic))]
     header, body, at, flags = bytearray(0x100), b'', 0x100, 0
     header[:4] = b'NSO0'
     for i, seg in enumerate(segs):
@@ -91,6 +95,129 @@ class ExefsPatchTest(unittest.TestCase):
 
     def patched_text(self, out):
         return ep.Nso((out / 'main').read_bytes()).segs[0][1]
+
+    def mod_code_on(self):
+        os.environ['DKB_MOD_CODE'] = '1'
+        self.addCleanup(os.environ.pop, 'DKB_MOD_CODE', None)
+
+    def test_subsdk_is_skipped_unless_mod_code_is_on(self):
+        self.put('m', 'exefs/subsdk0', fake_nso())
+        self.assertIsNone(ep.patch_key(self.dest))
+        applied, out, rep = self.run_apply()
+        self.assertEqual((applied, list(out.iterdir())), ([], []))
+        self.assertEqual(len(rep.warnings), 1)
+        self.assertIn('mod_code = 1', rep.warnings[0][1]['detail'])
+        (self.dest / 'dkb.ini').write_text('[files]\nmod_code = 1\n')
+        self.assertIsNotNone(ep.patch_key(self.dest))
+        self.assertEqual(list(ep.mod_modules(self.dest)), ['subsdk0'])
+
+    def test_unreadable_or_oversized_subsdk_is_skipped_with_a_warning(self):
+        self.mod_code_on()
+        huge = bytearray(fake_nso())
+        struct.pack_into('<I', huge, 0x18, ep.MAX_MODULE_BYTES + 1)   # .text's unpacked size
+        no_mod0 = bytearray(fake_nso(compress=()))
+        no_mod0[0x100 + 0x80:0x100 + 0x84] = b'XXXX'
+        bad_dynamic = bytearray(fake_nso(compress=()))
+        struct.pack_into('<i', bad_dynamic, 0x100 + 0x84, 0x7FFFFF)   # outside the image
+        for i, data in enumerate((huge, no_mod0, bad_dynamic)):
+            self.put(f'bad{i}', f'exefs/subsdk{i}', bytes(data))
+        applied, out, rep = self.run_apply()
+        self.assertEqual(sorted(w[1]['mod'] for w in rep.warnings), ['bad0', 'bad1', 'bad2'])
+        self.assertEqual(list(out.iterdir()), [])
+        gen = Path(self.tmp.name) / 'gen'
+        gen.mkdir()
+        self.assertEqual(ep.write_modules(self.dest, gen), [])
+
+    def test_subsdk_the_game_would_stop_on_is_skipped(self):
+        self.mod_code_on()
+        def broken(at, value):   # 8 bytes of an uncompressed module's .data changed
+            data = bytearray(fake_nso(compress=()))
+            struct.pack_into('<Q', data, 0x100 + 2 * PAGE + at, value)
+            return bytes(data)
+        unaligned = bytearray(fake_nso(compress=()))
+        struct.pack_into('<I', unaligned, 0x10 + 0x20 + 4, 2 * PAGE + 8)
+        cases = [broken(0, 0x99), broken(16, 0x99), broken(32, 0x99), bytes(unaligned)]   # no hash, strtab, symtab
+        for i, data in enumerate(cases):
+            self.put(f'bad{i}', f'exefs/subsdk{i}', data)
+        applied, out, rep = self.run_apply()
+        self.assertEqual(sorted(w[1]['mod'] for w in rep.warnings), [f'bad{i}' for i in range(len(cases))])
+        self.assertEqual(list(out.iterdir()), [])
+
+    def skipped(self, data):
+        """The warning's detail when setup leaves this subsdk0 out, None when it takes it."""
+        self.mod_code_on()
+        self.put('m', 'exefs/subsdk0', bytes(data))
+        _, _, rep = self.run_apply()
+        return rep.warnings[0][1]['detail'] if rep.warnings else None
+
+    def test_subsdk_with_a_wrong_compressed_size_is_skipped(self):
+        data = bytearray(fake_nso(compress=()))
+        struct.pack_into('<I', data, 0x60, PAGE - 4)
+        self.assertIn('compressed size', self.skipped(data))
+
+    def test_subsdk_with_dt_init_outside_text_is_skipped(self):
+        for init in (0x102, PAGE):
+            data = bytearray(fake_nso(compress=()))
+            struct.pack_into('<2Q', data, 0x100 + 2 * PAGE + 48, 12, init)   # in place of DT_NULL, zeros follow
+            struct.pack_into('<2Q', data, 0x100 + 2 * PAGE + 64, 0, 0)
+            struct.pack_into('<Q', data, 0x100 + 2 * PAGE + 8, 2 * PAGE + 96)
+            self.assertIn('DT_INIT', self.skipped(data))
+
+    def test_subsdk_with_a_bad_eh_frame_hdr_is_skipped_and_an_empty_one_is_not(self):
+        data = bytearray(fake_nso(compress=()))
+        data[0x100 + PAGE:0x100 + PAGE + 4] = b'\x01\xff\xff\xff'   # version 1, encodings nothing reads
+        struct.pack_into('<2i', data, 0x100 + 0x80 + 16, PAGE - 0x80, PAGE - 0x80)
+        self.assertIsNone(self.skipped(data))
+        struct.pack_into('<i', data, 0x100 + 0x80 + 20, PAGE - 0x80 + 16)
+        self.assertIn('encoding', self.skipped(data))
+
+    def test_mod_adds_a_subsdk(self):
+        self.mod_code_on()
+        added = fake_nso(build_id=b'\x22' * 20 + bytes(12))
+        self.put('low', 'exefs/subsdk0', fake_nso(build_id=b'\x11' * 20 + bytes(12)))
+        self.put('high', 'atmosphere/contents/0100000000000000/exefs/subsdk0', added)
+        os.environ['DKB_MODS_ORDER'] = 'high,low'
+        self.addCleanup(os.environ.pop, 'DKB_MODS_ORDER', None)
+        self.assertIsNotNone(ep.patch_key(self.dest))
+        applied, out, rep = self.run_apply()
+        self.assertEqual(applied, [])
+        self.assertTrue((out / 'subsdk0').is_file() and (out / 'main').is_file())
+        self.assertEqual(len(rep.warnings), 1)   # low's subsdk0 loses
+        gen = Path(self.tmp.name) / 'gen'
+        gen.mkdir()
+        self.assertEqual(ep.write_modules(self.dest, gen), ['subsdk0'])
+        self.assertFalse((self.dest / 'mod-exefs').exists())   # the install gets them with the exe
+        ep.publish_modules(self.dest, gen)
+        self.assertEqual((self.dest / 'mod-exefs' / 'subsdk0').read_bytes(), added)
+        self.assertTrue((gen / 'mod_modules.json').is_file())
+        self.assertFalse((self.exefs / 'subsdk0').exists())
+
+    def test_patch_applies_to_an_added_subsdk_but_the_loaded_copy_stays_original(self):
+        self.mod_code_on()
+        bid = b'\x22' * 20 + bytes(12)
+        added = fake_nso(build_id=bid)
+        self.put('m', 'exefs/subsdk0', added)
+        self.put('m', f'exefs/{bid.hex()}.ips', ips((0x100 + 0x200, b'ABCD')))
+        applied, out, rep = self.run_apply()
+        self.assertEqual(applied, [('subsdk0', 0x200, b'ABCD')])
+        self.assertNotEqual((out / 'subsdk0').read_bytes(), added)
+        gen = Path(self.tmp.name) / 'gen'
+        gen.mkdir()
+        ep.write_modules(self.dest, gen)
+        ep.publish_modules(self.dest, gen)
+        self.assertEqual((self.dest / 'mod-exefs' / 'subsdk0').read_bytes(), added)
+
+    def test_bad_or_disabled_subsdk_is_left_out(self):
+        self.mod_code_on()
+        self.put('bad', 'exefs/subsdk1', b'not an nso')
+        self.put('off', 'exefs/subsdk0', fake_nso())
+        os.environ['DKB_MODS_DISABLED'] = 'off'
+        self.addCleanup(os.environ.pop, 'DKB_MODS_DISABLED', None)
+        self.assertEqual(ep.mod_modules(self.dest), {})
+        gen = Path(self.tmp.name) / 'gen'
+        gen.mkdir()
+        self.assertEqual(ep.write_modules(self.dest, gen), [])
+        self.assertFalse((self.dest / 'mod-exefs').exists())
 
     def test_round_trip_without_patches(self):
         a, b = ep.Nso(self.main), ep.Nso(ep.Nso(self.main).to_bytes())

@@ -123,7 +123,7 @@ def plain_destination(dest, dlls=()):
     files = (STATE, STATE + '.tmp', DEST_OWNER, DEST_OWNER + '.tmp', SAVES_OWNER, '.dkb-setup.lock', PREPARE_DONE, PREPARE_DONE + '.tmp',
              'dkb.ini', 'dkb.ini.tmp', 'totk.ini',
              'totk.ini.tmp', 'romfs-index.bin', 'seed-nvn2.bin', 'dkb' + EXE, 'dkb_xlate' + EXE, 'dkb_xlate.id', *(p.name for p in dlls))
-    for name in ('exefs', 'romfs', *WIDE_FOLDERS, *PROMPT_ARGS, *XBOX_PROMPT_ARGS, KEYBOARD_FOLDER,
+    for name in ('exefs', 'romfs', *WIDE_FOLDERS, *PROMPT_ARGS, *XBOX_PROMPT_ARGS, KEYBOARD_FOLDER, 'mod-exefs',
                  *files, *(name + '.setup-part' for name in files)):
         plain_tree(dest / name)
 
@@ -1372,7 +1372,7 @@ class Lift(Step):
     def current(self, ctx, record):
         gen = ctx.temp / 'gen'
         try:
-            for name in ('main', 'sdk'):
+            for name in ('main', 'sdk', *exefs_patch.staged_modules(gen)):
                 m = json.loads((gen / name / 'manifest.json').read_text(encoding='utf-8'))
                 if not m['chunks'] or not all((gen / name / chunk).is_file() for chunk in m['chunks']):
                     return False
@@ -1393,10 +1393,12 @@ class Lift(Step):
             patched = ctx.temp / 'exefs-patched'
             owned_dir(ctx, patched)
             applied = exefs_patch.apply(ctx.dest, exefs, patched, table, ctx.reporter)
-            if applied:
+            if applied or (patched / 'main').is_file():
                 exefs = patched
+        added = exefs_patch.write_modules(ctx.dest, gen)
         run_tool(ctx, self.id, [ctx.layout.python, ctx.layout.recomp / 'gen.py', '--exefs', exefs,
-                                 '--out', gen, '--modules', 'main,sdk', '--jobs', ctx.options.jobs,
+                                 '--out', gen, '--modules', ','.join(['main', *added, 'sdk']), '--jobs',
+                                 ctx.options.jobs,
                                  '--patches', table])
         exefs_patch.write_table(gen, applied)
         manifest = json.loads((gen / 'main' / 'manifest.json').read_text(encoding='utf-8'))
@@ -1420,7 +1422,10 @@ class Compile(Step):
     def current(self, ctx, record):
         exe = ctx.dest / ('dkb' + EXE)
         try:
+            folder = ctx.dest / 'mod-exefs'
+            modules = {p.name: sha256(p) for p in folder.iterdir()} if folder.is_dir() else {}
             return (exe.is_file() and sha256(exe) == record.get('sha256') and
+                    modules == record.get('modules', {}) and   # a record from before mods' modules has none
                     sha256(ctx.dest / 'romfs-index.bin') == record.get('index_sha256') and
                     all(sha256(ctx.dest / p.name) == sha256(p) for p in ctx.layout.dlls))
         except OSError:
@@ -1429,9 +1434,10 @@ class Compile(Step):
     def run(self, ctx):
         out = ctx.temp / 'build'
         game = ctx.info['game']
+        added = exefs_patch.staged_modules(ctx.temp / 'gen')
         args = [ctx.layout.python, ctx.layout.tools / 'build_game.py', '--version', game, '--expected',
                 ctx.layout.tools / 'data' / f'expected-{game}.json', '--gen', ctx.temp / 'gen', '--out', out,
-                '--modules', 'main,sdk', '--exefs', ctx.dest / 'exefs', '--romfs', ctx.dest / 'romfs',
+                '--modules', ','.join(['main', *added, 'sdk']), '--exefs', ctx.dest / 'exefs', '--romfs', ctx.dest / 'romfs',
                 '--profile', ctx.dest / 'profile', '--runtime', ctx.layout.runtime, '--toolchain', ctx.layout.llvm,
                 '--ninja', ctx.layout.ninja, '--jobs', ctx.options.jobs, '--full-build', '--stage-runtime']
         lib = prebuilt_runtime(ctx.layout)
@@ -1444,7 +1450,11 @@ class Compile(Step):
         run_tool(ctx, self.id, args)
         for p in (out / ('dkb' + EXE), out / 'romfs-index.bin', *ctx.layout.dlls):
             copy_file(p, ctx.dest / p.name)
-        return {'sha256': sha256(ctx.dest / ('dkb' + EXE)), 'index_sha256': sha256(ctx.dest / 'romfs-index.bin')}
+        # Only after the exe built with them: a setup that fails before (the game is open) keeps the old pair.
+        plain_outputs(ctx)
+        exefs_patch.publish_modules(ctx.dest, ctx.temp / 'gen')
+        return {'sha256': sha256(ctx.dest / ('dkb' + EXE)), 'index_sha256': sha256(ctx.dest / 'romfs-index.bin'),
+                'modules': added}
 
 
 class Shaders(Step):

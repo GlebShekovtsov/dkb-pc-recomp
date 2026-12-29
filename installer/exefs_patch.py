@@ -17,6 +17,7 @@ gen/exefs_patches.json, which tools/build_game.py bakes into modules.c and runti
 guest image after the ExeFS hash check.
 """
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -29,6 +30,10 @@ from .events import render
 HEADER = 0x100
 MODULES = ('main', 'sdk')   # the modules setup compiles (--modules of gen.py and build_game.py)
 MAX_PATCH_BYTES = 16 << 20   # a bigger patch file is skipped
+SUBSDKS = tuple(f'subsdk{i}' for i in range(10))   # modules a mod may add
+MAX_MODULE_BYTES = 64 << 20   # a mod's module with bigger unpacked segments is skipped
+MAX_MODULE_IMAGE = 16 << 20   # the same for where its segments and .bss end: ten of them fit below runtime/host.h's
+# RT_KERNEL_BASE, 256 MiB above main's base, beside main and sdk
 FORMAT = 'exefs-patch-2'   # part of patch_key: bump it when what a patch set builds changes
 
 
@@ -206,10 +211,40 @@ def patch_folders(mod):
     return out
 
 
+def mod_code(dest):
+    """Whether the mods' modules are wanted: mod_code in dkb.ini or DKB_MOD_CODE, read as the game does (runtime/cfg.c
+    cfg_bool: off unless set to something other than 0)."""
+    return (os.environ.get('DKB_MOD_CODE') or ini_values(dest).get('mod_code', '0')) != '0'
+
+
+def mod_modules(dest, warn=None):
+    """{name: (mod, relative path, file)} of the subsdkN modules the enabled mods add, in load order; none with mod_code
+    off. Where two mods ship the same name, the one of the higher priority wins (a module is one file: there is nothing
+    to merge)."""
+    found = {}
+    if not mod_code(dest):
+        return found
+    for name, mod in mods_in_priority_order(dest):
+        for d in patch_folders(mod):
+            for f in sorted(d.iterdir()):
+                key = f.name.lower()
+                if key not in SUBSDKS or not f.is_file():
+                    continue
+                rel = f.relative_to(mod).as_posix()
+                if f.stat().st_size > MAX_PATCH_BYTES or _magic(f) != b'NSO0':
+                    warn and warn(name, rel, 'not an NSO of at most 16 MiB')
+                    continue
+                if key in found and found[key][0] != name:
+                    warn and warn(found[key][0], found[key][1], f'{name} has a {key} too and has the higher priority')
+                found[key] = (name, rel, f)
+    return {k: found[k] for k in SUBSDKS if k in found}
+
+
 def patch_files(dest, warn=None):
     """[(mod, relative path, file)] of every .ips and .pchtxt of the enabled mods, in the order they apply. warn(mod, file,
     detail) hears about a file that is skipped (over MAX_PATCH_BYTES) and about a whole NSO in an exefs folder."""
     out = []
+    modules_on = mod_code(dest)
     for name, mod in mods_in_priority_order(dest):
         files = []
         for d in patch_folders(mod):
@@ -222,8 +257,11 @@ def patch_files(dest, warn=None):
                     else:
                         files.append(f)
                 elif warn and re.fullmatch(r'main|sdk|rtld|subsdk\d', f.name.lower()):
-                    warn(name, f.relative_to(mod).as_posix(),
-                         'a whole replacement NSO is not supported; use an .ips or .pchtxt patch')
+                    subsdk = f.name.lower() in SUBSDKS
+                    if not (subsdk and modules_on):
+                        warn(name, f.relative_to(mod).as_posix(),
+                             'a whole replacement NSO is not supported; use an .ips or .pchtxt patch' +
+                             (' (mod_code = 1 in dkb.ini runs an added subsdk module)' if subsdk else ''))
         out += [(name, f.relative_to(mod).as_posix(), f) for f in sorted(files, key=lambda f: f.as_posix().lower())]
     return out
 
@@ -231,7 +269,7 @@ def patch_files(dest, warn=None):
 def patch_key(dest):
     """Fingerprint of the active patch set (mods, files, contents, order), or None when there is none. A changed key
     means the C is generated and built again."""
-    files = patch_files(dest)
+    files = patch_files(dest) + list(mod_modules(dest).values())
     if not files:
         return None
     return hashlib.sha256(json.dumps([FORMAT, [(m, r, hashlib.sha256(f.read_bytes()).hexdigest())
@@ -318,15 +356,68 @@ def check_writes(nso, writes, sites):
     return None
 
 
+def read_module(exefs, name, path):
+    """The bytes of a mod's module; raises when setup cannot build it: the game has that module, the header asks for
+    too much memory, the lifter's loader (recomp/nso.py) cannot read it, or the game would stop loading it
+    (check_loadable)."""
+    if (Path(exefs) / name).exists():
+        raise PatchError(f'the game has its own {name}; replacing it is not supported')
+    raw = path.read_bytes()
+    segs = [struct.unpack_from('<III', raw, 0x10 + i * 0x10) for i in range(3)]
+    end = max(mem_off + size for _, mem_off, size in segs) + struct.unpack_from('<I', raw, 0x3C)[0]
+    if sum(size for _, _, size in segs) > MAX_MODULE_BYTES or end > MAX_MODULE_IMAGE:
+        raise PatchError('the module unpacks to more than 64 MiB, or takes more than 16 MiB of memory')
+    spec = importlib.util.spec_from_file_location('recomp_nso', Path(__file__).resolve().parents[1] / 'recomp' / 'nso.py')
+    nso = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(nso)
+    check_loadable(Nso(raw), nso.Nso(path))
+    return raw
+
+
+def check_loadable(own, lifted):
+    """Raise for what runtime/loader.c load_module and relocation stop the game at start on, or recomp/gen.py stops on.
+    own: this file's Nso, which has already refused a segment outside the file; lifted: recomp/nso.py's, which has read
+    MOD0 and the relocations."""
+    # recomp/nso.py reads the compressed-size field of every segment, the game the size of an uncompressed one
+    if [(mem_off, len(data)) for mem_off, data in own.segs] != [lifted.text, lifted.rodata, lifted.data]:
+        raise PatchError('an uncompressed segment has a compressed size that differs from its size')
+    init, (text_off, text_size) = lifted.dyn.get(12), lifted.text   # DT_INIT
+    if init is not None and (init % 4 or not text_off <= init < text_off + text_size):
+        raise PatchError(f'its DT_INIT {init:#x} is not an instruction of .text')
+    lifted.eh_frame_functions()   # gen.py reads it: raises on a table it cannot
+    (_, text), (ro_off, ro), (data_off, _) = own.segs
+    if data_off & 0xFFF or ro_off < own.segs[0][0] + len(text) or ro_off + len(ro) > data_off:
+        raise PatchError('its segments are out of order, or .data does not start on a page')
+    # DT_STRTAB, DT_SYMTAB, and DT_HASH or DT_GNU_HASH
+    if not ({5, 6} <= lifted.dyn.keys() and {4, 0x6FFFFEF5} & lifted.dyn.keys()):
+        raise PatchError('it lacks DT_SYMTAB, DT_STRTAB or a symbol hash')
+    if any(name == 'nnMain' and shndx for name, _, shndx, _, _ in lifted.syms):
+        raise PatchError('it defines nnMain')
+    for offset, kind, symbol, _ in lifted.relocs:
+        if not data_off <= offset <= lifted.size - 8:
+            raise PatchError(f'a relocation writes {offset:#x}, outside .data')
+        if kind != 1027 and (kind not in (257, 1025, 1026) or not 0 < symbol < len(lifted.syms)):   # 1027: RELATIVE
+            raise PatchError(f'a relocation of type {kind} names symbol {symbol}')
+
+
 def apply(dest, exefs, out, table, reporter, modules=MODULES):
-    """Apply the active patches of `modules` to a copy of exefs in `out` (an empty folder) and say what happened
+    """Add the mods' subsdk modules and apply the active patches of `modules` and of those subsdks to a copy of exefs in `out` (an empty folder) and say what happened
     through reporter. Returns the writes that applied, [(module, image offset, bytes)] in order, empty when nothing did;
-    `out` is then a full ExeFS whose patched modules have uncompressed segments."""
+    `out` is then a full ExeFS whose patched modules have uncompressed segments. It is also filled when the mods only
+    add modules."""
     def skip(mod, rel, detail):
         reporter.warning('warn.dkb_exefs_patch_skipped', mod=mod, file=rel, detail=detail)
 
     files = patch_files(dest, skip)
     mods = {f.name: Nso(f.read_bytes()) for f in sorted(Path(exefs).iterdir()) if f.is_file() and _magic(f) == b'NSO0'}
+    added = mod_modules(dest, skip)
+    for name, (mod, rel, f) in list(added.items()):
+        try:
+            mods[name] = Nso(read_module(exefs, name, f))
+        except Exception as e:   # a mod's file: whatever is wrong with it, only that module is left out
+            skip(mod, rel, str(e) or f'not a module the lifter can read ({type(e).__name__})')
+            del added[name]
+    modules = tuple(modules) + tuple(added)
     sites = table_sites(table) if table and Path(table).is_file() else {}
     changed, applied = set(), []
     for mod, rel, f in files:
@@ -358,8 +449,10 @@ def apply(dest, exefs, out, table, reporter, modules=MODULES):
         reporter.log(render(reporter.catalog, 'info.dkb_exefs_patch_applied',
                             {'mod': mod, 'file': rel, 'module': name, 'writes': len(writes),
                              'bytes': sum(len(d) for _, d in writes)}))
-    if not changed:
+    if not changed and not added:
         return []
+    for name, (mod, rel, f) in added.items():
+        (Path(out) / name).write_bytes(mods[name].to_bytes() if name in changed else f.read_bytes())
     for f in Path(exefs).iterdir():
         if f.is_file():
             if f.name in changed:
@@ -377,6 +470,43 @@ def write_table(gen, applied):
                         encoding='utf-8')
     else:
         path.unlink(missing_ok=True)
+
+
+def write_modules(dest, gen):
+    """Stage the mods' subsdk modules in gen/mod-exefs and record their SHA-256 in gen/mod_modules.json for
+    tools/build_game.py; publish_modules copies them into the install with the exe built from them. The copies are the
+    unpatched files: patches are baked into the game. Both go away when no mod adds a module. Returns the names."""
+    folder, path = Path(gen) / 'mod-exefs', Path(gen) / 'mod_modules.json'
+    shutil.rmtree(folder, ignore_errors=True)
+    path.unlink(missing_ok=True)
+    hashes = {}
+    for name, (_, _, f) in mod_modules(dest).items():
+        try:
+            data = read_module(Path(dest) / 'exefs', name, f)
+        except Exception:
+            continue   # apply() said why
+        folder.mkdir(exist_ok=True)
+        (folder / name).write_bytes(data)
+        hashes[name] = hashlib.sha256(data).hexdigest()
+    if hashes:
+        path.write_text(json.dumps(hashes), encoding='utf-8')
+    return list(hashes)
+
+
+def staged_modules(gen):
+    """{name: sha256} of what write_modules staged: the modules the generated C has beside main and sdk."""
+    path = Path(gen) / 'mod_modules.json'
+    return json.loads(path.read_text(encoding='utf-8')) if path.is_file() else {}
+
+
+def publish_modules(dest, gen):
+    """Replace <dest>/mod-exefs, where the game loads the mods' modules from (the installed ExeFS stays as it is), with
+    the staged ones. The caller has checked that dest has no links (bananza.py plain_destination)."""
+    folder = Path(dest) / 'mod-exefs'
+    shutil.rmtree(folder, ignore_errors=True)
+    for name in staged_modules(gen):
+        folder.mkdir(exist_ok=True)
+        shutil.copyfile(Path(gen) / 'mod-exefs' / name, folder / name)
 
 
 def _magic(path):

@@ -1,10 +1,9 @@
 """One loaded NSO module as the generator and its analyses see it: image at a guest base, .text as words,
 function seeds, and bounded-cache instruction lifting.
 
-The function seeds and the .eh_frame_hdr reader are adapted from LAS Recomp tools/analyze.py and tools/gen.py
+The function seeds are adapted from LAS Recomp tools/analyze.py and tools/gen.py
 @ da35b83 (MIT, Copyright (c) 2026 Peiikai).
 """
-import struct
 from collections import OrderedDict
 
 import numpy as np
@@ -13,23 +12,6 @@ from lifter import Insn, Lifter, Unsupported, hx
 from nso import Nso, R_AARCH64_RELATIVE, R_AARCH64_GLOB_DAT, R_AARCH64_JUMP_SLOT
 
 LIFT_CACHE = 1 << 16  # lifted instructions kept per module; analyses revisit nearby addresses only
-
-
-def _read_encoded(img, off, enc, pc_base):
-    fmt, app = enc & 0x0F, enc & 0x70
-    if fmt == 0x0B:  # sdata4
-        v, size = struct.unpack_from('<i', img, off)[0], 4
-    elif fmt == 0x03:  # udata4
-        v, size = struct.unpack_from('<I', img, off)[0], 4
-    elif fmt in (0x0C, 0x04):  # sdata8, udata8
-        v, size = struct.unpack_from('<q' if fmt == 0x0C else '<Q', img, off)[0], 8
-    else:
-        raise ValueError(f'unsupported pointer encoding {enc:#x}')
-    if app == 0x10:  # pcrel
-        v += off
-    elif app == 0x30:  # datarel
-        v += pc_base
-    return v, size
 
 
 class Module:
@@ -80,32 +62,14 @@ class Module:
 
     # ---- function seeds
 
-    def eh_frame_functions(self):
-        """Function starts from .eh_frame_hdr's binary search table (absolute addresses)."""
-        img, hdr = self.image, self.nso.eh_start
-        if not hdr or hdr >= len(img):
-            return []
-        _, ptr_enc, cnt_enc, tbl_enc = img[hdr:hdr + 4]
-        off = hdr + 4
-        _, sz = _read_encoded(img, off, ptr_enc, hdr)
-        off += sz
-        count, sz = _read_encoded(img, off, cnt_enc, hdr)
-        off += sz
-        starts = []
-        for _ in range(count):
-            loc, sz = _read_encoded(img, off, tbl_enc, hdr)
-            off += sz
-            _, sz = _read_encoded(img, off, tbl_enc, hdr)
-            off += sz
-            starts.append(self.base + loc)
-        return starts
-
     def seeds(self):
         """Known function starts: .eh_frame_hdr, exported FUNC symbols, R_AARCH64_RELATIVE targets in .text."""
-        starts = set(self.eh_frame_functions())
+        starts = {self.base + a for a in self.nso.eh_frame_functions()}
         for _, info, shndx, value, _ in self.nso.syms:
             if shndx and (info & 0xF) == 2:
                 starts.add(self.base + value)
+        if 12 in self.nso.dyn:   # DT_INIT: rtld calls it, and a mod's module may have no symbol for it
+            starts.add(self.base + self.nso.dyn[12])
         for _, typ, _, add in self.nso.relocs:
             if typ == R_AARCH64_RELATIVE:
                 starts.add(self.base + add)

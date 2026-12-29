@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "cfg.h"
 #include "host.h"
 #include "layout.h"
 #include "platform/platform.h"
@@ -47,11 +48,11 @@ typedef struct {
     uint64_t *plt_slot, *plt_stub, nplt;   // PLT stubs sorted by GOT slot (ldr_plt_stub), built on first use
     // statistics
     uint64_t kinds[K_COUNT], sym_import, sym_own;
-    uint32_t imports, import_to[MOD_COUNT], weak_unresolved, strong_unresolved;
+    uint32_t imports, import_to[RT_MAX_MODULES], weak_unresolved, strong_unresolved;
     uint32_t init_off;
 } Mod;
 
-static Mod mods[MOD_COUNT];
+static Mod mods[RT_MAX_MODULES];
 static int nmods;
 static uint64_t identity_refs, stubs;
 static int *ovr_used, *obs_used;   // per linked table entry, plus probe overrides counted separately
@@ -74,13 +75,19 @@ static void hex32(const uint8_t d[32], char out[65]) {
     for (int i = 0; i < 32; i++) snprintf(out + 2 * i, 3, "%02x", d[i]);
 }
 
+bool ldr_is_mod_module(const char *name) {
+    for (int i = 0; i < rt_mod_module_count; i++)
+        if (!strcmp(rt_mod_modules[i], name)) return true;
+    return false;
+}
+
 uint8_t *ldr_read_verified(const char *dir, const char *file, size_t *len) {
     const char *want = NULL;
     for (int i = 0; i < rt_exefs_sha256_count; i++)
         if (!strcmp(rt_exefs_sha256[i].file, file)) want = rt_exefs_sha256[i].sha256;
     if (!want) rt_fatal("loader: no expected SHA-256 for %s in modules.c", file);
     char path[1024];
-    snprintf(path, sizeof path, "%s/%s", dir, file);
+    snprintf(path, sizeof path, "%s%s/%s", dir, ldr_is_mod_module(file) ? "/../mod-exefs" : "", file);
     uint8_t *p = read_file(path, len);
     if (!p) rt_fatal("loader: cannot read %s (extract the game first: tools/extract.py)", path);
     uint8_t d[32];
@@ -470,9 +477,15 @@ static void seal(Mod *m) {
 void ldr_load(const char *exefs_dir) {
     if (nmods) rt_fatal("ldr_load called twice");
     if (!mem_layout()->pool) rt_fatal("ldr_load before mem_init");
-    if (rt_layout_count > MOD_COUNT) rt_fatal("loader: %d modules in the layout", rt_layout_count);
-    for (int i = 0; i < rt_layout_count; i++) load_module(&mods[i], exefs_dir, &rt_layout[i]);
-    nmods = rt_layout_count;
+    if (rt_layout_count > RT_MAX_MODULES) rt_fatal("loader: %d modules in the layout", rt_layout_count);
+    for (int i = 0; i < rt_layout_count; i++) {
+        // A mod's module runs only with mod_code on; off, it is not even loaded, so nothing binds to its symbols.
+        if (ldr_is_mod_module(rt_layout[i].name) && !cfg_bool("DKB_MOD_CODE")) {
+            rt_log("loader: %s not loaded: mod_code is off", rt_layout[i].name);
+            continue;
+        }
+        load_module(&mods[nmods++], exefs_dir, &rt_layout[i]);
+    }
     ovr_used = calloc(hostfn_table_size(0) + 1, sizeof(int));
     obs_used = calloc(hostfn_table_size(1) + 1, sizeof(int));
     for (int i = 0; i < nmods; i++) {
@@ -480,7 +493,7 @@ void ldr_load(const char *exefs_dir) {
         relocate_table(&mods[i], mods[i].jmprel, mods[i].njmprel);
         relocate_relr(&mods[i]);
         count_imports(&mods[i]);
-        mods[i].pub.ctor_flag = decode_ctor_flag(&mods[i]);
+        mods[i].pub.ctor_flag = ldr_is_mod_module(mods[i].pub.name) ? 0 : decode_ctor_flag(&mods[i]);
     }
     verify_identity();
     for (int i = 0; i < nmods; i++) seal(&mods[i]);
@@ -585,7 +598,7 @@ uint64_t ldr_plt_stub(const char *module, const char *name) {
 typedef struct {
     const char *name;
     uint64_t kinds[K_COUNT], total, sym_import, sym_own;
-    uint32_t imports, to[MOD_COUNT], weak, init_off, init_array;
+    uint32_t imports, to[RT_MAX_MODULES], weak, init_off, init_array;
 } Expect;
 #if MOD_COUNT == 3
 static const Expect expect_121[] = {
@@ -604,7 +617,8 @@ static const Expect expect_143[] = {
     {"sdk", {15013, 10135, 1079, 7832}, 34059, 10, 19036, 8, {8, 0, 0}, 0, 0x400, 83},
 };
 #define expect (RT_V143 ? expect_143 : RT_V111 ? expect_111 : expect_121)
-#define N_EXPECT (int)(sizeof expect_121 / sizeof *expect_121)
+// rt_game_version 0 is Bananza, which has three modules too when a mod adds one
+#define N_EXPECT (rt_game_version ? (int)(sizeof expect_121 / sizeof *expect_121) : 0)
 #else
 #define expect ((const Expect *)NULL)
 #define N_EXPECT 0
@@ -746,6 +760,7 @@ int probe_loader(void) {
                (unsigned long long)m->init, (unsigned long long)m->init_array,
                (unsigned long long)(m->init_array_size / 8), m->ctor_flag ? ldr_describe(m->ctor_flag, d, sizeof d)
                                                                          : "NOT DECODED");
+        if (ldr_is_mod_module(m->name)) continue;
         CHECK(m->init && m->init - m->base < m->text_end, "%s DT_INIT outside .text", m->name);
         CHECK(m->init_array - m->base >= mods[i].seg_off[1] && m->init_array + m->init_array_size <= m->base + m->size,
               "%s init_array outside rodata/data", m->name);

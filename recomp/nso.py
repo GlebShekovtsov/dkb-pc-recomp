@@ -1,5 +1,7 @@
 # Adapted from LAS Recomp tools/nso.py @ da35b83 (MIT, Copyright (c) 2026 Peiikai).
-"""NSO loader: decompress segments, build the memory image, parse MOD0/dynamic info."""
+"""NSO loader: decompress segments, build the memory image, parse MOD0/dynamic info.
+
+The .eh_frame_hdr reader is adapted from LAS Recomp tools/analyze.py and tools/gen.py @ da35b83 (same license)."""
 import struct
 import sys
 from collections import Counter
@@ -10,6 +12,23 @@ DT_NULL, DT_NEEDED, DT_PLTRELSZ, DT_HASH, DT_STRTAB, DT_SYMTAB, DT_RELA, DT_RELA
 DT_STRSZ, DT_JMPREL, DT_RELACOUNT = 10, 23, 0x6FFFFFF9
 DT_RELRSZ, DT_RELR, DT_GNU_HASH = 0x23, 0x24, 0x6FFFFEF5
 R_AARCH64_ABS64, R_AARCH64_GLOB_DAT, R_AARCH64_JUMP_SLOT, R_AARCH64_RELATIVE = 257, 1025, 1026, 1027
+
+
+def _read_encoded(img, off, enc, pc_base):
+    fmt, app = enc & 0x0F, enc & 0x70
+    if fmt == 0x0B:  # sdata4
+        v, size = struct.unpack_from('<i', img, off)[0], 4
+    elif fmt == 0x03:  # udata4
+        v, size = struct.unpack_from('<I', img, off)[0], 4
+    elif fmt in (0x0C, 0x04):  # sdata8, udata8
+        v, size = struct.unpack_from('<q' if fmt == 0x0C else '<Q', img, off)[0], 8
+    else:
+        raise ValueError(f'unsupported pointer encoding {enc:#x}')
+    if app == 0x10:  # pcrel
+        v += off
+    elif app == 0x30:  # datarel
+        v += pc_base
+    return v, size
 
 
 class Nso:
@@ -94,6 +113,27 @@ class Nso:
                         a = where + k * 8
                         self.relocs.append((a, R_AARCH64_RELATIVE, 0, self.u64(a)))
                 where += 63 * 8
+
+    def eh_frame_functions(self):
+        """Function starts from .eh_frame_hdr's binary search table (image offsets)."""
+        img, hdr = self.image, self.eh_start
+        # None there, or no version 1 header: a mod's module
+        if not hdr or self.eh_end <= hdr or hdr + 4 > len(img) or img[hdr] != 1:
+            return []
+        _, ptr_enc, cnt_enc, tbl_enc = img[hdr:hdr + 4]
+        off = hdr + 4
+        _, sz = _read_encoded(img, off, ptr_enc, hdr)
+        off += sz
+        count, sz = _read_encoded(img, off, cnt_enc, hdr)
+        off += sz
+        starts = []
+        for _ in range(count):
+            loc, sz = _read_encoded(img, off, tbl_enc, hdr)
+            off += sz
+            _, sz = _read_encoded(img, off, tbl_enc, hdr)
+            off += sz
+            starts.append(loc)
+        return starts
 
     def symbol_count(self):
         """Number of .dynsym entries: DT_HASH nchain, else one past the last symbol a DT_GNU_HASH chain reaches."""

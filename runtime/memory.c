@@ -79,7 +79,7 @@ static uint8_t *alias_pages;        // 1 per mapped 4 KiB page of the alias regi
 typedef struct { uint64_t dst, src, size; } StackMap;
 static StackMap stack_maps[MAX_STACK_MAPS];
 static unsigned nstack_maps;
-static uint8_t *module_perm[MOD_COUNT];   // per data page of each module: perm | ATTR_PERMISSION_LOCKED
+static uint8_t *module_perm[RT_MAX_MODULES];   // per data page of each module: perm | ATTR_PERMISSION_LOCKED
 
 static uint64_t align_up(uint64_t v, uint64_t a) { return (v + a - 1) & ~(a - 1); }
 
@@ -1322,6 +1322,15 @@ static int module_data(uint64_t a, uint64_t n) {
     return off >= m->data_off && n <= m->size - off ? i : -1;
 }
 
+// A mod's module hooks the game by writing main's vtable slots, some of them during play. Those are in main's RELRO,
+// so main's data stays writable when such a module is loaded.
+static int mod_keeps_writable(const RtLoaded *m, uint32_t perm) {
+    if (perm != PERM_R || strcmp(m->name, "main")) return 0;
+    for (int i = 0; i < ldr_count(); i++)
+        if (ldr_is_mod_module(ldr_module(i)->name)) return 1;
+    return 0;
+}
+
 uint32_t mem_set_permission(uint64_t a, uint64_t n, uint32_t perm) {
     if (a & (PAGE - 1)) return R_INVALID_ADDRESS;
     if (!n || (n & (PAGE - 1))) return R_INVALID_SIZE;
@@ -1329,6 +1338,11 @@ uint32_t mem_set_permission(uint64_t a, uint64_t n, uint32_t perm) {
     int i = module_data(a, n);
     if (i < 0) return R_INVALID_STATE;
     const RtLoaded *m = ldr_module(i);
+    if (mod_keeps_writable(m, perm)) {
+        rt_log("%s data +%#llx size %#llx left writable for the mods' modules", m->name,
+               (unsigned long long)(a - m->base), (unsigned long long)n);
+        return R_OK;
+    }
     plat_mutex_lock(&lock);
     uint8_t *t = perm_table(i) + (a - m->base - m->data_off) / PAGE;
     for (uint64_t p = 0; p < n / PAGE; p++)
@@ -1475,7 +1489,7 @@ uint32_t mem_unmap_physical(uint64_t a, uint64_t n) { return alias_map(1, a, n);
 // as taken (Code, RX), so the SDK never picks it.
 static void taken_gap(uint64_t a, uint64_t *base, uint64_t *size) {
     uint64_t lo = 0, hi = RT_ADDRESS_LIMIT;
-    RtRange known[3 + MOD_COUNT + 2];
+    RtRange known[3 + RT_MAX_MODULES + 2];
     int n = 0;
     known[n++] = (RtRange){L.aslr.base, LOW_SIZE};
     known[n++] = L.alias;

@@ -96,6 +96,8 @@ def main():
     if (build / 'romfs-patches-xbox').is_dir():   # pad_layout = xbox_prompts (make_romfs_patches.py --xbox-prompts)
         n += copy_tree(build / 'romfs-patches-xbox', out / 'romfs-patches-xbox')
     n += copy_tree(exefs, out / 'exefs')
+    if (exefs.parent / 'mod-exefs').is_dir():   # subsdk modules of mods: the game loads them from beside exefs
+        n += copy_tree(exefs.parent / 'mod-exefs', out / 'mod-exefs')
     n += copy_tree(fonts, out / 'shared-fonts')
     if not a.no_shader_cache and (build / 'shader-cache').is_dir():
         n += copy_tree(build / 'shader-cache', out / 'shader-cache')
