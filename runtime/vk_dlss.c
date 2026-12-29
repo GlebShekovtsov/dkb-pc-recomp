@@ -34,6 +34,7 @@
 #include "cfg.h"
 #include "host.h"
 #include "platform/platform.h"
+#include "stereo.h"
 #include "temporal_idle.h"
 #include "vk.h"
 #include "vk_exec.h"
@@ -932,6 +933,8 @@ int vk_scene_depth(uint32_t w, uint32_t h, VkImageView *zv, float proj[16], int 
         *zv = vk_exec_target_view(&S.z, S.zfmt, VK_IMAGE_VIEW_TYPE_2D, VK_IMAGE_ASPECT_DEPTH_BIT, S.zlevel, S.zlayer, 1, 0);
         memcpy(proj, S.cam + 28, 16 * sizeof *proj);
         vk_scale_from_vp(S.cam + 12, proj);
+        // The note has the game's widened camera; in 3D the depth is an eye's, which looks closer (stereo.h).
+        proj[0] *= 1.0f + stereo_zoom(), proj[5] *= 1.0f + stereo_zoom();
         moved[0] = S.dx, moved[1] = S.dy;
         ok = *zv != VK_NULL_HANDLE;
     }

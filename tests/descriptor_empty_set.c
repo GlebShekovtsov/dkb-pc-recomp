@@ -6,6 +6,7 @@
 #include <string.h>
 #include "nvn_hmap.h"
 #include "vk_exec.h"
+#include "vk_stereo.h"
 #define MAX_BINDINGS 128
 #define MAX_DESC 1024
 #define SUPPORT_BYTES 1408u
@@ -71,6 +72,10 @@ uint32_t vk_sampler_gen(void) { return 0; }
 static void dig_bound(DrawCtx *dc) { (void)dc; abort(); }
 static void dig_desc(DrawCtx *dc,const VkPipeInfo *info,const VkDescSlot *d) { (void)dc; (void)info; (void)d; abort(); }
 static uint32_t twin_pass;
+int vk_eye;   // one view: stereoscopic 3D is off (vk_stereo.h)
+// Only the left eye's walk marks what a draw or dispatch binds. An earlier binder (--baseline) has neither call.
+__attribute__((unused)) static void eye_mark(VkExec *ex) { (void)ex; abort(); }
+__attribute__((unused)) static void eye_mark_images(DrawCtx *dc) { (void)dc; abort(); }
 static int tex_repeat(VkExec *ex,const VkPipeInfo *info,const TexPend *tp,int n,int has_img) { (void)ex; (void)info; (void)tp; (void)n; (void)has_img; return 0; }
 static int draw_fast_on(void) { return 0; }   // the descriptor build without the RsList metadata
 static const RsList *rs_list(const VkExec *ex,const VkPipeInfo *info) { (void)ex; (void)info; return NULL; }

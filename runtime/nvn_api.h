@@ -139,6 +139,15 @@ static inline int nvn_ubo_obj_binding(int stage, int index, uint64_t size) {
     if (index == 1 && size >= 48 && size <= 0x2000 && size % 48 == 0) return 1;
     return index >= 1 && index <= 14 && size == 0x100;
 }
+// The blocks that may hold the scene's camera (stereo.h stereo_block_size_kind, by index = bank - 3 and size) and the
+// one with the scene's lights and their grid (stereo.h STEREO_LIGHTS): with
+// stereoscopic 3D on the replay reads them to make each eye's copy, so their snapshot regions are kept in cached host
+// memory as well (vk_usnap.c RNG_CAM). Flagged whether 3D is on or not: it can be turned on at any time.
+static inline int nvn_ubo_cam_binding(int index, uint64_t size) {
+    if (!((1u << (index & 31)) & 0x831u)) return 0;
+    return index == 0 ? size == 0x980 || size == 0x300 : index == 4 ? size == 0x7c00 : index == 5 ? size == 0x250
+         : index == 11 && size == 0xc0;
+}
 // MemoryPoolInvalidateMappedRange: the CPU is about to read pool storage the GPU wrote. Weak no-op in nvn_ext.c; a back
 // end that renders into host-side copies defines it and writes them back.
 void nvn_pool_invalidate(const pool_t *p, uint64_t off, uint64_t size);

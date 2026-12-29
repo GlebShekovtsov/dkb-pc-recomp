@@ -7,6 +7,7 @@ void vk_texture_new_submit(void) {}
 #include <string.h>
 #include "host.h"
 #include "vk_exec.h"
+#include "vk_stereo.h"
 #include "platform/platform.h"
 
 #define H(type, n) ((type)(uintptr_t)(n))
@@ -114,6 +115,10 @@ int vk_spec_on(void) { return 0; }
 int vk_mem_shadow_on(void) { return 0; }
 static void par_close(VkExec *ex) { NEED(x_here && ex == &X && !P.next); }
 static void par_log(void) {}
+// Stereoscopic 3D is off (vk_stereo.h): one walk of each submission, and nothing to put back after it.
+int vk_stereo_begin(VkExec *ex) { NEED(ex == &X); return 0; }
+static int stereo_second(VkExec *ex, const VkExec *start) { (void)ex; (void)start; abort(); }
+void vk_stereo_end(VkExec *ex) { (void)ex; abort(); }
 void vk_completion_add(uint64_t f, void (*fn)(void *), void *arg) {
     (void)f; (void)fn; (void)arg; rt_fatal("unexpected completion callback in provider fixture");
 }

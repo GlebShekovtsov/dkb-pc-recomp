@@ -272,6 +272,7 @@ def source():
         parts += [statement(text, name) for name in names]
     parts += [r'''
 static Tex *entry_of(const tex_t *t) { (void)t; dependencies++; rt_fatal("unexpected image creation\n"); }
+static Tex *eye_alias(Tex *e) { return e; }   // stereoscopic 3D is off (vk_stereo.h)
 static int make_fresh_snap(Tex *t) { (void)t; dependencies++; rt_fatal("unexpected upload\n"); }
 void plat_yield(void) {}   // lock_unfrozen: no pass end is held back here, so never reached
 ''']

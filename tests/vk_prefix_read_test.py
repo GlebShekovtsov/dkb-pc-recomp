@@ -41,6 +41,8 @@ def main():
         cd = execute.index('#define CALL_DEPTH')
         code += ('\n' + execute[cd:execute.index('\n', cd)] + '\nstatic _Thread_local const op_hdr *walk_ret[CALL_DEPTH];\n'
                  + execute[fe:execute.index('} FE;', fe) + len('} FE;')])
+    code += '\n' + function(execute, 'static void walk_handles(')
+    code += '\n' + function(execute, 'static void walk_settle(')
     code += '\n' + function(execute, 'static int record_impl(')
     code += '\n' + function(execute, 'int vk_exec_record(')
     code += '\n' + function(execute, 'int vk_exec_record_work(')

@@ -54,7 +54,7 @@ def main():
     source = (ROOT / 'runtime' / 'vk_usnap.c').read_text(encoding='utf-8')
     parts = [PRELUDE]
     parts += [line(source, start) for start in ('#define ALIGN ', '#define MAX_RANGE ', '#define CALL_DEPTH ',
-                                                '#define RNG_C4 ', '#define RNG_OBJ ', '#define RNG_FLAGS ',
+                                                '#define RNG_C4 ', '#define RNG_OBJ ', '#define RNG_CAM ', '#define RNG_FLAGS ',
                                                 '#define RADIX_BITS ', '#define SEEN_BITS ', 'static Rng seen[',
                                                 'static int obj_mode;', '#define RNG_LESS', 'MSORT_DEFINE(sort_rng')]
     parts += [function(source, start) for start in

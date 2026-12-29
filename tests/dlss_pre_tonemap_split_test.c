@@ -252,6 +252,8 @@ int dkb_native_aa_issued_by(uint64_t caller) {
     return 0;
 }
 
+int stereo_mode(void) { return 0; }   // stereoscopic 3D off (stereo.h)
+
 /* ---- Production vk_sidecar.c + extracted vk_exec.c functions ---- */
 /* PRODUCTION_SIDECAR */
 /* PRODUCTION_EXEC */

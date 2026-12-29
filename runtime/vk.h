@@ -47,6 +47,7 @@ typedef struct VkCtx {
         has_swapchain_colorspace,           // VK_EXT_swapchain_colorspace enabled on the instance (HDR10 formats)
         has_anti_lag,                       // VK_AMD_anti_lag enabled and its antiLag feature there (vk_antilag.c)
         has_low_latency2,                   // VK_NV_low_latency2 and VK_KHR_present_id enabled, presentId there (vk_reflex.c)
+        has_win32_share,                    // VK_KHR_external_memory_win32 and _semaphore_win32 enabled (vk_leia.c)
         has_cooperative_matrix;             // VK_KHR_cooperative_matrix enabled with its feature (vk_fsr4fi.c)
     // The features the FSR 4 passes' shaders may need, 1 for each the device was made with (vk_fsr4fi.c load holds a
     // pack's capability lines against them: runtime/fsr4fi_plan.h fsr4fi_cap_rule).
@@ -145,6 +146,10 @@ int vk_present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w, int
 // queues it. The next blit or a swapchain rebuild queues a waiting present first. thumbnail names the flight frame
 // to capture, antilag names the game's Anti-Lag present stage and reflex the frame's NVIDIA Reflex present id
 // (vk_reflex_present_begins). Zero disables any of them for this blit.
+// vk_present_eyes: the same with stereoscopic 3D: right is the right eye's image, of src's size and format
+// (VK_NULL_HANDLE: both eyes see src), stereo the STEREO_* layout the frame was drawn for (0: none).
+int vk_present_eyes(VkImage src, VkImage right, int stereo, VkFormat fmt, int w, int h, const int crop[4],
+                    uint64_t thumbnail, uint64_t antilag, uint64_t reflex);
 int vk_present_blit(VkImage src, VkImageLayout layout, VkFormat fmt, int w, int h, const int crop[4],
                     uint64_t thumbnail, uint64_t antilag, uint64_t reflex);
 // The window scaling on the present (vk_fsr.c, window_filter.h): src's crop rectangle {x, y, w, h} scaled into the
@@ -448,6 +453,8 @@ const void *vk_usnap_bytes_aligned(uint64_t addr, uint64_t n, uint64_t align);  
 void vk_usnap_cpu_reads(int on);
 int vk_usnap_covers(uint64_t addr, uint64_t n);   // a copy of this submission overlaps the range
 void vk_usnap_drop(uint64_t addr, uint64_t n);   // the replay makes the GPU write [addr, addr+n) of guest memory
+void vk_usnap_drop_update(uint64_t addr, uint64_t n);   // vk_usnap_drop for an inline uniform update (replay thread)
+void vk_usnap_again(void);   // the submission is walked again: the copies only inline updates dropped are back
 void vk_usnap_drop_many(const uint64_t (*r)[2], uint32_t n);   // vk_usnap_drop of each [r[i][0], r[i][1]), one lock
 int vk_usnap_gpu_writing(uint64_t addr, uint64_t n);   // a noted GPU write not done yet overlaps the range
 uint64_t vk_usnap_arena_bytes(void);                 // arenas created so far (all kept until shutdown)
@@ -946,7 +953,9 @@ void vk_fsr4_idle_release(uint64_t fence);
 // An FSR upscaler (3.1 or 4) or XeSS is chosen: the scene's draws are jittered and noted for it.
 static inline int vk_fsr_wanted(void) { return vk_fsr3_wanted() || vk_fsr4_wanted() || vk_xess_wanted(); }
 // Any temporal upscaler is chosen.
-static inline int vk_temporal_wanted(void) { return vk_dlss_wanted() || vk_fsr_wanted(); }
+// Not with stereoscopic 3D (stereo.h): their history follows one camera, and the two eyes' pictures take turns there.
+int stereo_mode(void);
+static inline int vk_temporal_wanted(void) { return !stereo_mode() && (vk_dlss_wanted() || vk_fsr_wanted()); }
 // The scene's depth and camera are noted at its draws (vk_dlss_scene_draw) for a temporal upscaler or the ambient
 // occlusion (vk_gtao.c).
 static inline int vk_scene_wanted(void) { return vk_temporal_wanted() || vk_gtao_wanted() || vk_reflex2_wanted(); }

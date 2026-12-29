@@ -15,6 +15,7 @@
 #include "nvn_api.h"
 #include "platform/platform.h"
 #include "reflex2_math.h"
+#include "stereo.h"
 #include "vk.h"
 
 #if defined(_WIN32) || defined(__linux__)
@@ -168,6 +169,7 @@ static int setting_on(void) {
 
 int vk_reflex2_wanted(void) {
     if (__atomic_load_n(&r2_dead, __ATOMIC_RELAXED) || !setting_on()) return 0;
+    if (stereo_on()) return 0;   // it warps one picture with one camera; with 3D on the present has two
     if (__atomic_load_n(&r2_dev_ready, __ATOMIC_ACQUIRE) &&
         !__atomic_load_n(&r2_ngx_exts, __ATOMIC_RELAXED)) {
         if (!__atomic_exchange_n(&r2_no_exts_logged, 1, __ATOMIC_RELAXED))

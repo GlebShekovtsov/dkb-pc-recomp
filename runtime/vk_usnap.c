@@ -36,6 +36,7 @@
 #include "msort.h"
 #include "nvn_api.h"
 #include "vk.h"
+#include "vk_stereo.h"
 #include "vk_spec.h"
 #include "platform/platform.h"
 
@@ -48,7 +49,8 @@
 // range carries the union of its bindings' flags, and every address taken from a flagged lo masks RNG_FLAGS.
 #define RNG_C4 1ull             // a VS/FS c4 binding of at most 256 bytes (vk_exec_draw.c merge_pick)
 #define RNG_OBJ 2ull            // a block DKB_OBJMV's store reads, while it is on (nvn_api.h nvn_ubo_obj_binding)
-#define RNG_FLAGS (RNG_C4 | RNG_OBJ)
+#define RNG_CAM 4ull            // a block that may hold the scene's camera, or its light grid (nvn_api.h nvn_ubo_cam_binding)
+#define RNG_FLAGS (RNG_C4 | RNG_OBJ | RNG_CAM)
 _Static_assert(RNG_FLAGS < ALIGN, "the range flags sit below ALIGN, in bits an aligned address leaves 0");
 #define REG_NO_CPU UINT64_MAX   // Reg.cpu_off when the region is not mirrored into cpu_buf
 
@@ -61,7 +63,8 @@ typedef struct Arena {
 } Arena;
 
 typedef nvn_range Rng;
-typedef struct { uint64_t lo, hi, off, cpu_off, dropped; } Reg;   // dropped: the drop's number (U.dseq), 0 while kept
+// dropped: the drop's number (U.dseq), 0 while kept; by_update: an inline uniform update dropped it (vk_usnap_again)
+typedef struct { uint64_t lo, hi, off, cpu_off, dropped, by_update; } Reg;
 typedef struct { uint64_t lo, hi, fence; } Wrote;
 
 static struct {
@@ -238,6 +241,7 @@ static void collect(const op_hdr *h, int depth, int allow_callee_lists) {
                                  ? RNG_C4
                                  : 0;
                 if (__builtin_expect(obj != 0, 0) && nvn_ubo_obj_binding(b->stage, b->index, b->size)) f |= obj;
+                if (nvn_ubo_cam_binding(b->index, b->size)) f |= RNG_CAM;
                 U.cols++;
                 add_range((Rng){(b->addr & ~(uint64_t)(ALIGN - 1)) | f, b->addr + n});
             }
@@ -804,7 +808,7 @@ static void usnap_begin(const uint64_t *handles, int n, uint64_t fence) {
     // merge, keeping only what lies wholly in one imported pool and no GPU write in flight touches; a region with a
     // flag of cpu_mask is mirrored into cpu_buf as well (cpu_reads, above)
     int want_cpu = __atomic_load_n(&cpu_reads, __ATOMIC_RELAXED);
-    const uint64_t cpu_mask = want_cpu > 1 ? RNG_C4 | RNG_OBJ : want_cpu ? RNG_C4 : 0;
+    const uint64_t cpu_mask = (want_cpu > 1 ? RNG_C4 | RNG_OBJ : want_cpu ? RNG_C4 : 0) | (vk_eye ? RNG_CAM : 0);
     U.nreg = 0;
     uint64_t total = 0, cpu_total = 0;
     int wr_cur = 0;
@@ -835,7 +839,7 @@ static void usnap_begin(const uint64_t *handles, int n, uint64_t fence) {
         if (U.nreg == U.creg) U.reg = grow(U.reg, &U.creg, sizeof *U.reg);
         uint64_t coff = (fl & cpu_mask) ? cpu_total : REG_NO_CPU;
         if (coff != REG_NO_CPU) cpu_total += hi - lo;
-        U.reg[U.nreg++] = (Reg){lo, hi, total, coff, 0};
+        U.reg[U.nreg++] = (Reg){lo, hi, total, coff, 0, 0};
         total += (hi - lo + ALIGN - 1) & ~(uint64_t)(ALIGN - 1);
     }
     uint64_t t3 = kern_now_ns();
@@ -1046,12 +1050,18 @@ static void wr_take(void) {   // vk_usnap_begin: no thread notes a write now
 }
 
 // The copies [addr, addr+n) overlaps are dropped from here on (drop_lock held).
+static int dropping_update;   // vk_usnap_drop_update, under drop_lock
 static void mark(uint64_t addr, uint64_t n) {
-    if (U.on)
-        for (int i = first_above(addr); i < U.nreg && U.reg[i].lo < addr + n; i++)
-            if (!U.reg[i].dropped)
-                __atomic_store_n(&U.reg[i].dropped, __atomic_add_fetch(&U.dseq, 1, __ATOMIC_ACQ_REL), __ATOMIC_RELEASE), U.drops++,
-                    gen_bump();
+    if (!U.on) return;
+    for (int i = first_above(addr); i < U.nreg && U.reg[i].lo < addr + n; i++) {
+        if (U.reg[i].dropped) {
+            U.reg[i].by_update &= (uint64_t)dropping_update;
+            continue;
+        }
+        U.reg[i].by_update = (uint64_t)dropping_update;
+        __atomic_store_n(&U.reg[i].dropped, __atomic_add_fetch(&U.dseq, 1, __ATOMIC_ACQ_REL), __ATOMIC_RELEASE);
+        U.drops++, gen_bump();
+    }
 }
 
 static void drop_locked(uint64_t addr, uint64_t n, uint64_t fence);
@@ -1088,6 +1098,31 @@ static void drop_locked(uint64_t addr, uint64_t n, uint64_t fence) {   // drop_l
 }
 
 void vk_usnap_drop(uint64_t addr, uint64_t n) { drop(addr, n, U.fence); }
+
+void vk_usnap_drop_update(uint64_t addr, uint64_t n) {
+    if (!vk_eye) {   // one view: no second walk asks who dropped a copy
+        drop(addr, n, U.fence);
+        return;
+    }
+    if (!U.mode || !n) return;
+    plat_mutex_lock(&drop_lock);
+    dropping_update = 1;
+    drop_locked(addr, n, U.fence);
+    dropping_update = 0;
+    plat_mutex_unlock(&drop_lock);
+}
+
+// The submission is walked a second time (stereoscopic 3D, vk_exec.c stereo_second): the inline updates are recorded
+// again in their places, so the draws ahead of one bind the copy again. A copy that a GPU write took away stays away:
+// that work is not recorded twice, and its bytes are in the memory by now.
+void vk_usnap_again(void) {
+    plat_mutex_lock(&drop_lock);
+    if (U.on)
+        for (int i = 0; i < U.nreg; i++)
+            if (U.reg[i].dropped && U.reg[i].by_update) __atomic_store_n(&U.reg[i].dropped, 0, __ATOMIC_RELEASE);
+    gen_bump();
+    plat_mutex_unlock(&drop_lock);
+}
 
 // vk_usnap_drop of each range [r[i][0], r[i][1]) (vk_exec_draw.c reset_batch, DKB_RESET_BATCH): one take of drop_lock
 // for them all instead of one each, while the slice threads take it for their own drops. The ranges go into U.wr and

@@ -95,13 +95,15 @@ static uint64_t rnd(void) { static uint64_t x = 88172645463325252ull; x ^= x << 
 typedef struct { uint64_t addr, size; int c4, st, idx; } Bind;
 
 // A binding as the walk makes it (vk_usnap.c collect): none without an address or a size, aligned down, at most
-// MAX_RANGE from the address, with RNG_C4 on VS/FS slot 1 bindings of at most 256 bytes and, while the object motion
-// store is on, RNG_OBJ on the blocks it reads (nvn_api.h nvn_ubo_obj_binding).
+// MAX_RANGE from the address, with RNG_C4 on VS/FS slot 1 bindings of at most 256 bytes, RNG_CAM on the blocks that may
+// hold the scene's camera (nvn_api.h nvn_ubo_cam_binding) and, while the object motion store is on, RNG_OBJ on the
+// blocks it reads (nvn_ubo_obj_binding).
 static int norm(Bind b, Rng *out) {
     if (!b.addr || !b.size) return 0;
     uint64_t n = b.size < MAX_RANGE ? b.size : MAX_RANGE;
     uint64_t f = (b.c4 && b.size <= 256) ? RNG_C4 : 0;
     if (obj_on && nvn_ubo_obj_binding(b.st, b.idx, b.size)) f |= RNG_OBJ;
+    if (nvn_ubo_cam_binding(b.idx, b.size)) f |= RNG_CAM;
     *out = (Rng){(b.addr & ~(uint64_t)(ALIGN - 1)) | f, b.addr + n};
     return 1;
 }
@@ -623,7 +625,8 @@ static void c4_flag_cases(void) {
 // is off: on the vertex stage's camera block, its 256-byte blocks in c4 to c17 and its palettes in c4, not on other
 // sizes, slots or stages. A range bound with and without a flag keeps the union of its flags whether the repeat meets
 // the last range noted, the seen table after UBO_SEEN_MIN ranges, or a table built from a buffer holding the range
-// twice; the walk (list_check) gives the same flags.
+// twice; the walk (list_check) gives the same flags. RNG_CAM (nvn_ubo_cam_binding) is on the four camera blocks and
+// the light grid's by slot and size, in every stage, whether the store or stereoscopic 3D is on or not.
 static void bind_ubo(NVNcommandBuffer *cmd, int stage, int index, uint64_t addr, uint64_t size) {
     CALL(nvnCommandBufferBindUniformBuffer, UP(cmd), (uint64_t)stage, (uint64_t)index, addr, size);
 }
@@ -632,36 +635,43 @@ static void obj_flag_cases(void) {
     _Alignas(16) uint8_t control[0x4000];
     begin(&cmd, control, sizeof control);
     const uint64_t O = obj_on ? RNG_OBJ : 0;
-    static const struct { int st, idx; uint64_t size; int c4, obj; } k[] = {
-        {0, 0, 0x980, 0, 1},    // the camera block (c3)
-        {0, 0, 0x900, 0, 0},    // c3 of another size
-        {1, 0, 0x980, 0, 0},    // the fragment stage's c3
-        {0, 2, 0x100, 0, 1},    // an object block in c5
-        {0, 14, 0x100, 0, 1},   // in c17, the last slot objmv_classify looks at
-        {0, 15, 0x100, 0, 0},   // in c18
-        {0, 1, 0x100, 1, 1},    // in c4: also a block the draw merge reads
-        {1, 1, 0x100, 1, 0},    // the fragment stage's c4
-        {0, 1, 0x1b00, 0, 1},   // a palette of 144 bones
-        {0, 1, 0x30, 1, 1},     // one bone: a palette and a c4 block
-        {0, 1, 0x2010, 0, 0},   // more than 8 KiB
-        {0, 1, 0x130, 0, 0},    // not whole bones
-        {0, 3, 0x120, 0, 0},    // six bones in c6: palettes are c4's only
-        {5, 1, 0x100, 0, 0},    // the compute stage
+    static const struct { int st, idx; uint64_t size; int c4, obj, cam; } k[] = {
+        {0, 0, 0x980, 0, 1, 1},    // the camera block (c3)
+        {0, 0, 0x900, 0, 0, 0},    // c3 of another size
+        {1, 0, 0x980, 0, 0, 1},    // the fragment stage's c3
+        {0, 2, 0x100, 0, 1, 0},    // an object block in c5
+        {0, 14, 0x100, 0, 1, 0},   // in c17, the last slot objmv_classify looks at
+        {0, 15, 0x100, 0, 0, 0},   // in c18
+        {0, 1, 0x100, 1, 1, 0},    // in c4: also a block the draw merge reads
+        {1, 1, 0x100, 1, 0, 0},    // the fragment stage's c4
+        {0, 1, 0x1b00, 0, 1, 0},   // a palette of 144 bones
+        {0, 1, 0x30, 1, 1, 0},     // one bone: a palette and a c4 block
+        {0, 1, 0x2010, 0, 0, 0},   // more than 8 KiB
+        {0, 1, 0x130, 0, 0, 0},    // not whole bones
+        {0, 3, 0x120, 0, 0, 0},    // six bones in c6: palettes are c4's only
+        {5, 1, 0x100, 0, 0, 0},    // the compute stage
+        {5, 0, 0x300, 0, 0, 1},    // the compute stage's camera (c3)
+        {0, 5, 0x250, 0, 0, 1},    // the particles' camera (c8)
+        {1, 11, 0xc0, 0, 0, 1},    // a decal's box (c14)
+        {1, 5, 0xc0, 0, 0, 0},     // its size in another slot
+        {1, 4, 0x7c00, 0, 0, 1},   // the lights and their grid (c7)
     };
     enum { K = sizeof k / sizeof *k };
     CALL(nvnCommandBufferBeginRecording, UP(&cmd));
-    for (int i = 0; i < K; i++) bind_ubo(&cmd, k[i].st, k[i].idx, 0x71000000ull + (uint64_t)i * 0x4000, k[i].size);
+    for (int i = 0; i < K; i++) bind_ubo(&cmd, k[i].st, k[i].idx, 0x71000000ull + (uint64_t)i * 0x8000, k[i].size);
     uint64_t h[2];
     h[0] = CALL(nvnCommandBufferEndRecording, UP(&cmd));
     const nvn_range_list *l = nvn_handle_ubo_list(h[0]);
     int ok = l && l->n == K;
     for (int i = 0; ok && i < K; i++) {
-        uint64_t a = 0x71000000ull + (uint64_t)i * 0x4000;
-        ok = l->r[i].lo == (a | (k[i].c4 ? RNG_C4 : 0) | (k[i].obj ? O : 0)) && l->r[i].hi == a + k[i].size;
+        uint64_t a = 0x71000000ull + (uint64_t)i * 0x8000;
+        ok = l->r[i].lo == (a | (k[i].c4 ? RNG_C4 : 0) | (k[i].obj ? O : 0) | (k[i].cam ? RNG_CAM : 0)) &&
+             l->r[i].hi == a + k[i].size;
         if (!ok) fprintf(stderr, "binding %d: %#llx-%#llx\n", i, (unsigned long long)l->r[i].lo,
                          (unsigned long long)l->r[i].hi);
     }
-    CHECK(ok, obj_on ? "RNG_OBJ on the blocks the store reads, and only on them" : "no RNG_OBJ with the store off");
+    CHECK(ok, obj_on ? "RNG_OBJ on the blocks the store reads and RNG_CAM on the camera blocks, and only on them"
+                     : "no RNG_OBJ with the store off, RNG_CAM on the camera blocks and only on them");
 
     // X: no flag, then the camera block right after (the last range noted). Y: no flag, another range, then RNG_OBJ:
     // the buffer holds Y twice when the seen table is built from it; later a repeat with RNG_OBJ and one with RNG_C4.
@@ -682,8 +692,9 @@ static void obj_flag_cases(void) {
     bind_ubo(&cmd, 1, 0, X, 0x980);
     h[1] = CALL(nvnCommandBufferEndRecording, UP(&cmd));
     l = nvn_handle_ubo_list(h[1]);
-    ok = l && l->n == 16 && l->r[0].lo == (X | O) && l->r[0].hi == X + 0x980 && l->r[1].lo == (Y | O | RNG_C4) &&
-         l->r[1].hi == Y + 0x100 && l->r[2].lo == W && l->r[3].lo == (V | O | RNG_C4) && l->r[3].hi == V + 0x100;
+    ok = l && l->n == 16 && l->r[0].lo == (X | O | RNG_CAM) && l->r[0].hi == X + 0x980 &&
+         l->r[1].lo == (Y | O | RNG_C4) && l->r[1].hi == Y + 0x100 && l->r[2].lo == W &&
+         l->r[3].lo == (V | O | RNG_C4) && l->r[3].hi == V + 0x100;
     for (int i = 0; ok && i < 12; i++) ok = l->r[4 + i].lo == F + (uint64_t)i * 0x1000;
     CHECK(ok, "a range bound with and without a flag keeps the union of its flags");
     for (int fast = 0; fast < 2; fast++) {
