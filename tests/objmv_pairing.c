@@ -75,6 +75,7 @@ int vk_dlss_wanted(void) { return 1; }
 int vk_fsr3_wanted(void) { return 0; }
 int vk_fsr4_wanted(void) { return 0; }
 int vk_xess_wanted(void) { return 0; }
+int stereo_mode(void) { return 0; }   // stereoscopic 3D off (stereo.h)
 void vk_objmv_pass_log(const char *what) { (void)what; }
 uint64_t vk_usnap_drops(void) { return 0; }
 const void *vk_usnap_bytes(uint64_t addr, uint64_t size) {

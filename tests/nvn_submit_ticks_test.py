@@ -62,6 +62,9 @@ def main():
     record = function(execute, 'int vk_exec_record(')
     if 'static int record_impl(' in execute:
         record = function(execute, 'static int record_impl(') + '\n' + record
+    if 'static void walk_handles(' in execute:   # record_impl's walk, a function since it can run once per eye
+        record = (function(execute, 'static void walk_handles(') + '\n' + function(execute, 'static void walk_settle(') +
+                  '\n' + record)
     if 'static void views_to_fence(' in execute:   # the view list of a command buffer, shared with the part split
         record = function(execute, 'static void views_to_fence(') + '\n' + record
     if 'static _Thread_local const op_hdr *walk_at;' in execute:   # the lookahead's view of the walk, cleared after it

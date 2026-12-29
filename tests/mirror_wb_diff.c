@@ -18,6 +18,7 @@
 #include "host.h"
 #include "vk.h"
 #include "vk_exec.h"
+#include "vk_stereo.h"
 #include "nvn_api.h"
 #include "gfx_spirv.h"
 #include "msort.h"
@@ -711,6 +712,7 @@ typedef struct DrawCtx {
         int volatile_, ncnt, cnt_over;
         RsCount cnt[16];
     } RS;
+    struct { uint8_t cam; } ST;
 } DrawCtx;
 #define DC_OF(ex) ((DrawCtx *)(ex)->draw)
 #define IS_HELPER(dc) ((dc)->helper)
@@ -780,6 +782,13 @@ static void *scratch(VkExec *ex, size_t n, VkBuffer *b, VkDeviceSize *o) {
     (void)ex; (void)n; *b = VK_NULL_HANDLE; *o = 0; return NULL;
 }
 static int gs_storage_writeback(void) { return mock_gs_wb; }
+int vk_eye;   // one view: stereoscopic 3D is off (vk_stereo.h)
+static int eye_block(VkExec *ex, int st, int bank, const p_bind_buf *b, VkDescriptorBufferInfo *out) {
+    (void)ex; (void)st; (void)bank; (void)b; (void)out; abort();   // only for a walk of an eye
+}
+static int eye_lights(VkExec *ex, int st, int lists, VkDescriptorBufferInfo *out) {
+    (void)ex; (void)st; (void)lists; (void)out; abort();   // only for a walk of an eye
+}
 static int ssbo_slot(const GfxShaderRes *r, int st, int *ubo) { (void)st; *ubo = 0; return (int)r->handle; }
 static p_bind_buf guarded_storage_binding(VkExec *ex, int st, const GfxShaderRes *r) {
     (void)ex; (void)st; (void)r; return (p_bind_buf){0};

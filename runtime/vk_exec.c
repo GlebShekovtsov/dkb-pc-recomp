@@ -29,6 +29,7 @@
 #include "vk_exec.h"
 #include "vk_objmv.h"
 #include "vk_spec.h"
+#include "vk_stereo.h"
 
 #define WEAK __attribute__((weak))
 #define CALL_DEPTH 8
@@ -760,7 +761,14 @@ static void resolve_rt(VkExec *ex) {
     for (int i = 0; i < n; i++)
         if (ex->color[i].image) { has_color = 1; break; }
     ex->skip_shadow = 0;
-    if (!vk_dump_armed && !vk_spec_helper() && !par_slice && !ex->pass_noatt) {
+    // Stereoscopic 3D: the second walk draws only what exists per eye; a shadow map or a cubemap is there already, as
+    // are the storage buffers a pass without attachments writes.
+    if (VK_EYE_ANY && !par_slice && !vk_spec_helper()) {
+        int eyes = !ex->pass_noatt && vk_stereo_targets(ex);
+        if (eyes) vk_stereo_touch();
+        else if (VK_EYE_RIGHT) ex->skip_shadow = 1;
+    }
+    if (!vk_dump_armed && !vk_spec_helper() && !par_slice && !ex->pass_noatt && !ex->skip_shadow) {
         uint64_t f = __atomic_load_n(&gfx_counters.frames, __ATOMIC_RELAXED);
         if (shadow_rate > 1 && f >= 120 && !has_color && ex->pass_depth && ex->pass_w >= 1024 && ex->pass_w == ex->pass_h) {
             uint64_t slot = (((uintptr_t)ex->depth.image >> 6) + ex->depth.base_layer) & 1u;
@@ -4400,7 +4408,8 @@ static struct {
 } FE;
 
 void vk_exec_fe_arm(int on) {
-    FE.armed = on && !vk_objmv_on, FE.req = 0;   // DKB_OBJMV keeps a per-submission object store: never split
+    // DKB_OBJMV keeps a per-submission object store: never split. Nor with stereoscopic 3D, whose second walk needs all of it.
+    FE.armed = on && !vk_objmv_on && !stereo_wanted(), FE.req = 0;
     if (on) FE.stopped = 0;
 }
 int vk_exec_fe_stopped(void) { return FE.stopped; }
@@ -4502,7 +4511,7 @@ static void walk(VkExec *ex, const op_hdr *h, int depth) {
         case OP_BARRIER: vk_exec_barrier_cs(ex), ex->game_barrier = 1; break;   // between dispatches, a compute barrier
         case OP_WAIT_SYNC: break;   // submit preparation waited before any replay/snapshot; source may be gone
         case OP_DRAW: case OP_DRAW_IDX: case OP_DISPATCH: case OP_UPDATE_UB: case OP_DRAW_IDX_IND: case OP_DISPATCH_IND:
-            if ((pass_rates_init(), pass_rates.on) && h->op != OP_DISPATCH && h->op != OP_DISPATCH_IND && h->op != OP_UPDATE_UB) {
+            if ((VK_EYE_RIGHT || (pass_rates_init(), pass_rates.on)) && h->op != OP_DISPATCH && h->op != OP_DISPATCH_IND && h->op != OP_UPDATE_UB) {
                 resolve_rt(ex);
                 if (ex->skip_shadow) break;   // a pass left out this frame: its draws are not counted or recorded
             }
@@ -4552,6 +4561,56 @@ static void walk(VkExec *ex, const op_hdr *h, int depth) {
     }
 }
 
+static void walk_handles(VkExec *ex, const uint64_t *handles, int n, int from, int par) {
+    for (int i = from; i < n; i++) {
+        if (!handles[i]) rt_fatal("vk: command handle %d of a submission is null", i);
+        const op_hdr *first = nvn_op_first(handles[i]);
+        if (par) P.state = PS_SCAN, P.next = first;
+        la_handles = handles, la_n = n, la_i = i;
+        walk(ex, first, 0);
+        if (FE.stopped && FE.armed) {   // DKB_FENCE_EARLY: the first half ends before the upscaler
+            FE.hi = i;
+            break;
+        }
+    }
+    par_close(ex);
+}
+
+// Everything the walk still holds back goes into the command buffer: a held pass end, the open collection.
+static void walk_settle(VkExec *ex) {
+    if (par_collecting()) par_end_op[OP_COUNT_]++;
+    par_settle_all(ex);   // ahead of the collection still open, which goes into the last part
+    par_no_defer = 1;
+    par_flush(ex);
+    par_no_defer = 0;
+    if (par_unmerged) vk_exec_draw_slices_end(par_nworkers + 1), par_unmerged = 0;   // no slice is recorded now
+}
+
+// Stereoscopic 3D (vk_stereo.h): after the left eye's walk, readies the second one. The guest's state goes back to what
+// it was when the submission began (start); what belongs to the command buffer being recorded, the views made for it
+// and the serials the memos go by carry on. 0: nothing of the submission depends on the camera.
+static int stereo_second(VkExec *ex, const VkExec *start) {
+    walk_settle(ex);
+    vk_exec_pass_end(ex);
+    vk_exec_barrier(ex);   // every image is in GENERAL, and what the left walk wrote is visible
+    if (!vk_stereo_right(ex)) return 0;
+    static VkExec end;
+    end = *ex;
+    *ex = *start;
+    ex->cb = end.cb, ex->fence = end.fence, ex->submitted_ticks = end.submitted_ticks, ex->recorded = end.recorded;
+    ex->views = end.views, ex->nviews = end.nviews, ex->cap_views = end.cap_views;
+    ex->barrier_at = ex->cs_tail = ex->cs_barrier_at = -1, ex->game_barrier = 0, ex->nfbl = 0;
+    ex->tex_serial = end.tex_serial + 1, ex->fs_tex_serial = end.fs_tex_serial + 1;
+    ex->pipe_serial = end.pipe_serial + 1, ex->pass_serial = end.pass_serial + 1;
+    ex->fb_fs = NULL, ex->fbl_mask = ex->fb_dirty = 0;
+    ex->draw = end.draw, ex->upscale_stage = end.upscale_stage;
+    ex->in_pass = 0, ex->rt_resolved = 0, ex->skip_shadow = 0, ex->dirty = VK_EXEC_DIRTY_ALL;
+    npiece = 0;
+    vk_usnap_again();
+    vk_exec_draw_second_walk(ex);
+    return 1;
+}
+
 static int record_impl(VkCommandBuffer cb, const uint64_t *handles, int n, uint64_t fence, uint64_t submitted_ticks,
                        VkExecWorkFn work, void *context, int resume) {
     VkExec *ex = &X;
@@ -4573,6 +4632,7 @@ static int record_impl(VkCommandBuffer cb, const uint64_t *handles, int n, uint6
     npiece = 0;   // par_piece_key counts the pieces of each target set per submission
     x_here = 1;
     int memory = n || work;
+    const int stereo = !work && !resume && n > 0 && vk_stereo_begin(ex);
     // Shadow storage notes every GPU write at record time, in order: no helper there.
     // Sliced passes and helper runs both record a submission's draws on other threads, from other copies of the
     // draw path's state: with DKB_REPLAY_THREADS set, the helpers of DKB_REPLAY_PAR take no run.
@@ -4580,7 +4640,7 @@ static int record_impl(VkCommandBuffer cb, const uint64_t *handles, int n, uint6
     // DKB_OBJMV (vk_objmv.c vk_objmv_submit), on every path, the work callbacks' too: it forgets the camera hash before
     // this submission's snapshot copies, and the store and the mirror of the object blocks run only with a temporal
     // upscaler. A part recorded by a helper has its draws seen out of order: the frame is left out.
-    const int objmv = !resume && vk_objmv_on && vk_objmv_submit(!par, fence);
+    const int objmv = !resume && !stereo && vk_objmv_on && vk_objmv_submit(!par, fence);
     if (memory) {
         wb_tag_walk = 0;
         vk_mem_wb_tag(0);
@@ -4611,31 +4671,23 @@ static int record_impl(VkCommandBuffer cb, const uint64_t *handles, int n, uint6
                 walk(ex, k == FE.depth ? FE.h : FE.ret[k], k);
             }
         }
-        for (int i = resume ? FE.hi + 1 : 0; i < n; i++) {
-            if (!handles[i]) rt_fatal("vk: command handle %d of a submission is null", i);
-            const op_hdr *first = nvn_op_first(handles[i]);
-            if (par) P.state = PS_SCAN, P.next = first;
-            la_handles = handles, la_n = n, la_i = i;
-            walk(ex, first, 0);
-            if (FE.stopped && FE.armed) {   // DKB_FENCE_EARLY: the first half ends before the upscaler
-                FE.hi = i;
-                break;
-            }
+        if (stereo) {
+            static VkExec start;
+            start = *ex;
+            walk_handles(ex, handles, n, 0, par);
+            if (stereo_second(ex, &start)) walk_handles(ex, handles, n, 0, par);
+        } else {
+            walk_handles(ex, handles, n, resume ? FE.hi + 1 : 0, par);
         }
-        par_close(ex);
         walk_at = NULL, la_handles = NULL;   // the ops may go with the submission
     }
-    if (par_collecting()) par_end_op[OP_COUNT_]++;
-    par_settle_all(ex);   // ahead of the collection still open, which goes into the last part
-    par_no_defer = 1;
-    par_flush(ex);
-    par_no_defer = 0;
-    if (par_unmerged) vk_exec_draw_slices_end(par_nworkers + 1), par_unmerged = 0;   // no slice is recorded now
+    walk_settle(ex);
     if (!work && n > 0 && pre_pt_plan.armed) {
         __atomic_store_n(&pre_pt_plan.armed, 0, __ATOMIC_RELAXED);
         vk_exec_draw_fallback_dof2(ex);
     }
     vk_exec_pass_end(ex);
+    if (stereo) vk_stereo_end(ex);
     x_here = 0;
     if (ex->recorded) vk_exec_barrier(ex);   // later submissions see this one's writes
     if (memory) {   // VRAM mirror bytes the GPU wrote go back to guest memory

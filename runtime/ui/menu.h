@@ -49,7 +49,13 @@ typedef struct {
     // The Metal back end (mtl_menu.m) leaves the Vulkan handles above NULL and names its device here; it draws the
     // overlay itself from the draw lists below, and its font texture comes from menu_font_upload.
     const char *gpu_name;
+    // Stereoscopic 3D (vk_present.c): width x height is one eye's picture, and the overlay is drawn twice, the second
+    // time width further right. The pointer is drawn with it, as each eye has to see one, and the window's mouse
+    // positions are scaled by mouse_x, mouse_y (0: 1).
+    int stereo;
+    float mouse_x, mouse_y;
 } MenuTarget;
+int menu_soft_cursor(void);               // the menu draws the pointer itself: the window hides the system's (any thread)
 // Lays out this frame's overlay; 1 when there is something to draw. frame: the presented frame (0 unknown). *shot: a
 // path when the test hook wants this frame's swapchain image saved, else NULL. The first open starts ImGui's Vulkan
 // back end and uploads the font. With the menu closed it costs two loads and a compare.

@@ -19,6 +19,7 @@
 #include "cfg.h"
 #include "host.h"
 #include "platform/platform.h"
+#include "stereo.h"
 
 #define DLSS_HDR_SIDECAR_ADDR 0x444C5353484452ULL
 
@@ -72,6 +73,7 @@ static void refresh_cfg_cache(void) {
 }
 
 int vk_pre_tonemap_active(void) {
+    if (stereo_mode()) return 0;   // no DLSS in 3D: it would reach the left eye alone
     refresh_cfg_cache();
     if (!__atomic_load_n(&g_cfg_cache.pre_tonemap, __ATOMIC_RELAXED) || !vk_dlss_wanted()) return 0;
     if (strcmp(rt_game_target, "dkb458752") != 0) {

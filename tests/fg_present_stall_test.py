@@ -112,6 +112,7 @@ static void test_cpu_synced(void) {{
 typedef int PlatMutex;
 typedef int PlatCond;
 typedef uintptr_t VkImage;
+#define VK_NULL_HANDLE 0
 typedef int VkFormat;
 
 typedef struct {{ VkImage img; }} FgFrame;
@@ -178,10 +179,12 @@ static void vk_present_unlock(void) {{
 static void rt_log(const char *fmt, ...) {{ (void)fmt; }}
 
 typedef int VkImageLayout;
-static int present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w, int h, const int crop[4],
-                         int defer, int held, int plain, const char *shot, uint64_t thumbnail, uint64_t antilag, uint64_t reflex) {{
+static int present_image(VkImage src, VkImage right, int stereo, VkImageLayout layout, VkFormat fmt, int w, int h,
+                         const int crop[4], int defer, int held, int plain, const char *shot, uint64_t thumbnail,
+                         uint64_t antilag, uint64_t reflex) {{
     (void)reflex; (void)layout; (void)fmt; (void)w; (void)h; (void)crop;
     assert(!plain && !shot);
+    assert(!right && !stereo);   // one view
     assert(g_pl_locks == held);
     int idx = g_present_calls++;
     assert(idx < FG_MAX_MULT);
