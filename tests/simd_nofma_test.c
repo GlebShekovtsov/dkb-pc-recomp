@@ -47,6 +47,7 @@ int main(void) {
             native(a, b, c, want), ours(a, b, c, got, &one);
             _mm_setcsr(base);
             for (int i = 0; i < 4; i++) {
+                // Any NaN counts as the same: simd_fp.h computes a NaN lane again by the ARM rules, whichever NaN it is.
                 int same = bits(got[i]) == bits(want[i]) || (got[i] != got[i] && want[i] != want[i]);
                 if (i == 0) same &= bits(one) == bits(got[0]) || one != one;
                 if (!same && bad++ < 10)

@@ -83,6 +83,14 @@ def main():
             failed += 1
             print(f'FAIL {src.name}:\n{r.stderr[-1500:]}')
     print(f'compile gate: {len(sources) - failed}/{len(sources)} files compiled, {failed} failed')
+    if build_game.X86:   # a CPU without AVX2: its generated code force-includes simd_nofma.h (build_game.py main)
+        v2 = out / 'simd_v2.c'
+        v2.write_text('#include "cpu.h"\n#include "simd.h"\n')
+        r = subprocess.run([*cmd_base, '-march=x86-64-v2', '-include', 'simd_nofma.h', str(v2), '-o', str(out / 'simd_v2.o')],
+                           capture_output=True, text=True)
+        if r.returncode:
+            failed += 1
+            print(f'FAIL simd.h for x86-64-v2:\n{r.stderr[-1500:]}')
 
     if failed:
         sys.exit(1)

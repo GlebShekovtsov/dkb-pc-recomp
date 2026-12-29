@@ -1011,7 +1011,7 @@ def main():
             args.runtime_lib = None
         GEN_FLAGS.append('-march=' + march)
         if march.endswith('v2'):
-            GEN_FLAGS.extend(['-include', 'simd_nofma.h'])   # FMLA and FMADD without a call of the C library per lane
+            GEN_FLAGS.extend(['-include', 'simd_nofma.h'])   # float FMLA and FMADD without a C library call per lane
         RT_FLAGS.append('-march=' + march)
         # FPCR.FZ is MXCSR.DAZ on x86 (rt_fpcr_sync), so the FP compares in simd_fp.h leave the flush to the hardware.
         # Clang assumes IEEE denormals unless told otherwise and would fold `a == 0.0f` into a bit test that ignores DAZ.
