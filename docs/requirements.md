@@ -15,7 +15,7 @@ The processor decides the frame rate far more than the GPU. The game's own threa
 | Disk | About 15 GB on an SSD for an installed copy (one install measured 14 GB), plus room for the dump while setup runs | NVMe SSD |
 | Expected | 30 to 45 fps in heavy scenes at the Minimum or Low preset | 60 fps at the Medium or High preset |
 
-A CPU without AVX2 runs with the `noavx2` build, slower. AMD GPUs work on the proprietary driver and on RADV. Some device-lost crashes on AMD are still open; see the issues labelled `platform: amd`.
+A CPU without AVX2 runs with the `noavx2` build, which the setup picks on its own, slower. AMD GPUs work on the proprietary driver and on RADV. Some device-lost crashes on AMD are still open; see the issues labelled `platform: amd`. On Intel Arc graphics under Windows, install driver 32.0.101.9261 or newer: on an Arc B390, 101.8860 lost the device when something broke, and 101.9261 plays (#3).
 
 ## Measured runs
 
