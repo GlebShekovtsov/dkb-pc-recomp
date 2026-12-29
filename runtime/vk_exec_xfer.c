@@ -38,6 +38,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "cfg.h"
 #include "host.h"
 #include "nvn_api.h"
 #include "nvn_tex.h"
@@ -244,11 +245,13 @@ static uint32_t *oq_seg;                 // replay: slots closed since the last 
 static uint32_t oq_nseg, oq_capseg;
 static int oq_lost;                      // replay: the segment missed a draw (ring full)
 static uint64_t oq_count;                // completion thread: samples since the last reset
+static int oq_visible;                   // DKB_OQ_VISIBLE=1: no report is 0, so the game culls nothing by its queries (a test)
 
 typedef struct { uint64_t addr; int reset, lost; uint32_t n; uint32_t q[]; } OqSegment;
 
 static int oq_ready(void) {
     if (oq_state) return oq_state > 0;
+    oq_visible = cfg_int("DKB_OQ_VISIBLE");
     VkCtx *v = vk_ctx();
     // vk_device.c enables every feature the device reports, so supported means enabled.
     VkPhysicalDeviceVulkan12Features f12 = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
@@ -368,7 +371,7 @@ static void oq_cb(void *arg) {
     if (s->reset) oq_count = 0;
     else {
         oq_count += sum;
-        if (s->lost && !oq_count) oq_count = 1;
+        if ((s->lost || oq_visible) && !oq_count) oq_count = 1;
         if (s->addr) write_counter(s->addr, oq_count);
     }
     free(s);
