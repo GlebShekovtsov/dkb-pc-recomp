@@ -1422,7 +1422,10 @@ class Compile(Step):
     def current(self, ctx, record):
         exe = ctx.dest / ('dkb' + EXE)
         try:
+            folder = ctx.dest / 'mod-exefs'
+            modules = {p.name: sha256(p) for p in folder.iterdir()} if folder.is_dir() else {}
             return (exe.is_file() and sha256(exe) == record.get('sha256') and
+                    modules == record.get('modules', {}) and   # a record from before mods' modules has none
                     sha256(ctx.dest / 'romfs-index.bin') == record.get('index_sha256') and
                     all(sha256(ctx.dest / p.name) == sha256(p) for p in ctx.layout.dlls))
         except OSError:
@@ -1445,12 +1448,13 @@ class Compile(Step):
         if ctx.layout.sysroot:
             args += ['--sysroot', ctx.layout.sysroot]
         run_tool(ctx, self.id, args)
-        # Only now, beside the exe built with them: a failed setup keeps the old exe and the modules it loads.
-        plain_outputs(ctx)
-        exefs_patch.publish_modules(ctx.dest, ctx.temp / 'gen')
         for p in (out / ('dkb' + EXE), out / 'romfs-index.bin', *ctx.layout.dlls):
             copy_file(p, ctx.dest / p.name)
-        return {'sha256': sha256(ctx.dest / ('dkb' + EXE)), 'index_sha256': sha256(ctx.dest / 'romfs-index.bin')}
+        # Only after the exe built with them: a setup that fails before (the game is open) keeps the old pair.
+        plain_outputs(ctx)
+        exefs_patch.publish_modules(ctx.dest, ctx.temp / 'gen')
+        return {'sha256': sha256(ctx.dest / ('dkb' + EXE)), 'index_sha256': sha256(ctx.dest / 'romfs-index.bin'),
+                'modules': added}
 
 
 class Shaders(Step):

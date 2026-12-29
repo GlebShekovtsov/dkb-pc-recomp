@@ -854,6 +854,25 @@ assert '--full-build' in a and pathlib.Path(a[a.index('--expected')+1]).name=='e
         self.assertEqual(self.run_install(cancel)[0], 3)
         self.assertEqual((self.dest / 'mod-exefs' / 'subsdk0').read_bytes(), old)
 
+        copy = b.copy_file
+        def game_open(src, dst):
+            if Path(dst).name == 'dkb' + b.EXE:
+                raise b.InstallError('compile.exe_in_use', path=str(dst))
+            copy(src, dst)
+        with patch.object(b, 'copy_file', side_effect=game_open):
+            self.assertEqual(self.run_install()[0], 1)
+        self.assertEqual((self.dest / 'mod-exefs' / 'subsdk0').read_bytes(), old)
+
+        self.assertEqual(self.run_install()[0], 0)
+        new = (self.dest / 'mod-exefs' / 'subsdk0').read_bytes()
+        self.assertNotEqual(new, old)
+        for damage in (lambda p: p.write_bytes(b'other'), lambda p: p.unlink()):
+            damage(self.dest / 'mod-exefs' / 'subsdk0')
+            self.calls.clear()
+            self.assertEqual(self.run_install()[0], 0)
+            self.assertIn('compile', [step for step, _ in self.calls])
+            self.assertEqual((self.dest / 'mod-exefs' / 'subsdk0').read_bytes(), new)
+
     def test_update_reuses_installed_romfs_without_rescanning_sources(self):
         self.assertEqual(self.run_install()[0], 0)
         state = b.statefile.load(self.dest, b.STATE)

@@ -103,8 +103,8 @@ in `dkb.ini` (or `DKB_MOD_CODE=1`), off by default: set it, then run setup again
 warning, and a build that has them does not load them. With it, setup copies them to
 `mod-exefs/` in the install folder, compiles them into the game and loads them between `main` and `sdk`. Their
 `DT_INIT` runs before `main`'s, which makes the vtables read-only, so a mod can still hook them. Two mods with the same name: the higher priority wins. Patches apply to them by build id.
-Adding, changing or disabling one takes another setup run. A module that cannot be read, or unpacks to more than
-64 MiB, is skipped with a warning.
+Adding, changing or disabling one takes another setup run. A module that cannot be read, or takes more than
+16 MiB of memory, is skipped with a warning.
 
 `main`'s data also stays writable while such a module is loaded, for hooks written during play.
 

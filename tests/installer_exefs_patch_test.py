@@ -143,6 +143,34 @@ class ExefsPatchTest(unittest.TestCase):
         self.assertEqual(sorted(w[1]['mod'] for w in rep.warnings), [f'bad{i}' for i in range(len(cases))])
         self.assertEqual(list(out.iterdir()), [])
 
+    def skipped(self, data):
+        """The warning's detail when setup leaves this subsdk0 out, None when it takes it."""
+        self.mod_code_on()
+        self.put('m', 'exefs/subsdk0', bytes(data))
+        _, _, rep = self.run_apply()
+        return rep.warnings[0][1]['detail'] if rep.warnings else None
+
+    def test_subsdk_with_a_wrong_compressed_size_is_skipped(self):
+        data = bytearray(fake_nso(compress=()))
+        struct.pack_into('<I', data, 0x60, PAGE - 4)
+        self.assertIn('compressed size', self.skipped(data))
+
+    def test_subsdk_with_dt_init_outside_text_is_skipped(self):
+        for init in (0x102, PAGE):
+            data = bytearray(fake_nso(compress=()))
+            struct.pack_into('<2Q', data, 0x100 + 2 * PAGE + 48, 12, init)   # in place of DT_NULL, zeros follow
+            struct.pack_into('<2Q', data, 0x100 + 2 * PAGE + 64, 0, 0)
+            struct.pack_into('<Q', data, 0x100 + 2 * PAGE + 8, 2 * PAGE + 96)
+            self.assertIn('DT_INIT', self.skipped(data))
+
+    def test_subsdk_with_a_bad_eh_frame_hdr_is_skipped_and_an_empty_one_is_not(self):
+        data = bytearray(fake_nso(compress=()))
+        data[0x100 + PAGE:0x100 + PAGE + 4] = b'\x01\xff\xff\xff'   # version 1, encodings nothing reads
+        struct.pack_into('<2i', data, 0x100 + 0x80 + 16, PAGE - 0x80, PAGE - 0x80)
+        self.assertIsNone(self.skipped(data))
+        struct.pack_into('<i', data, 0x100 + 0x80 + 20, PAGE - 0x80 + 16)
+        self.assertIn('encoding', self.skipped(data))
+
     def test_mod_adds_a_subsdk(self):
         self.mod_code_on()
         added = fake_nso(build_id=b'\x22' * 20 + bytes(12))

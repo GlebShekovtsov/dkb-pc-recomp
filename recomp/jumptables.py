@@ -1113,7 +1113,7 @@ def landing_pads(mod):
     if hit is not None:
         return hit
     img, hdr, pads = mod.image, mod.nso.eh_start, {}
-    if hdr and hdr < len(img):
+    if hdr and hdr < len(img) and mod.nso.eh_end > hdr:
         o, _ = _enc(img, hdr + 4, img[hdr + 1])
         cies = {}
         while o + 8 <= len(img):

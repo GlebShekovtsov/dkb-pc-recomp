@@ -32,7 +32,8 @@ MODULES = ('main', 'sdk')   # the modules setup compiles (--modules of gen.py an
 MAX_PATCH_BYTES = 16 << 20   # a bigger patch file is skipped
 SUBSDKS = tuple(f'subsdk{i}' for i in range(10))   # modules a mod may add
 MAX_MODULE_BYTES = 64 << 20   # a mod's module with bigger unpacked segments is skipped
-MAX_MODULE_IMAGE = 256 << 20   # the same for where its segments and .bss end in memory
+MAX_MODULE_IMAGE = 16 << 20   # the same for where its segments and .bss end: ten of them fit below runtime/host.h's
+# RT_KERNEL_BASE, 256 MiB above main's base, beside main and sdk
 FORMAT = 'exefs-patch-2'   # part of patch_key: bump it when what a patch set builds changes
 
 
@@ -365,7 +366,7 @@ def read_module(exefs, name, path):
     segs = [struct.unpack_from('<III', raw, 0x10 + i * 0x10) for i in range(3)]
     end = max(mem_off + size for _, mem_off, size in segs) + struct.unpack_from('<I', raw, 0x3C)[0]
     if sum(size for _, _, size in segs) > MAX_MODULE_BYTES or end > MAX_MODULE_IMAGE:
-        raise PatchError('the module unpacks to more than 64 MiB, or takes more than 256 MiB of memory')
+        raise PatchError('the module unpacks to more than 64 MiB, or takes more than 16 MiB of memory')
     spec = importlib.util.spec_from_file_location('recomp_nso', Path(__file__).resolve().parents[1] / 'recomp' / 'nso.py')
     nso = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(nso)
@@ -374,8 +375,16 @@ def read_module(exefs, name, path):
 
 
 def check_loadable(own, lifted):
-    """Raise for what runtime/loader.c load_module and relocation stop the game at start on. own: this file's Nso, which
-    has already refused a segment outside the file; lifted: recomp/nso.py's, which has read MOD0 and the relocations."""
+    """Raise for what runtime/loader.c load_module and relocation stop the game at start on, or recomp/gen.py stops on.
+    own: this file's Nso, which has already refused a segment outside the file; lifted: recomp/nso.py's, which has read
+    MOD0 and the relocations."""
+    # recomp/nso.py reads the compressed-size field of every segment, the game the size of an uncompressed one
+    if [(mem_off, len(data)) for mem_off, data in own.segs] != [lifted.text, lifted.rodata, lifted.data]:
+        raise PatchError('an uncompressed segment has a compressed size that differs from its size')
+    init, (text_off, text_size) = lifted.dyn.get(12), lifted.text   # DT_INIT
+    if init is not None and (init % 4 or not text_off <= init < text_off + text_size):
+        raise PatchError(f'its DT_INIT {init:#x} is not an instruction of .text')
+    lifted.eh_frame_functions()   # gen.py reads it: raises on a table it cannot
     (_, text), (ro_off, ro), (data_off, _) = own.segs
     if data_off & 0xFFF or ro_off < own.segs[0][0] + len(text) or ro_off + len(ro) > data_off:
         raise PatchError('its segments are out of order, or .data does not start on a page')
@@ -485,9 +494,9 @@ def write_modules(dest, gen):
 
 
 def staged_modules(gen):
-    """The names write_modules staged: the modules the generated C has beside main and sdk."""
+    """{name: sha256} of what write_modules staged: the modules the generated C has beside main and sdk."""
     path = Path(gen) / 'mod_modules.json'
-    return list(json.loads(path.read_text(encoding='utf-8'))) if path.is_file() else []
+    return json.loads(path.read_text(encoding='utf-8')) if path.is_file() else {}
 
 
 def publish_modules(dest, gen):

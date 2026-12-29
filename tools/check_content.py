@@ -25,7 +25,7 @@ BLOCKED_SUFFIXES = {
 }
 
 # ExeFS modules carry no extension.
-BLOCKED_NAMES = {"main", "sdk", "rtld", "subsdk0", "subsdk1", "main.npdm"}
+BLOCKED_NAMES = {"main", "sdk", "rtld", "main.npdm", *(f"subsdk{i}" for i in range(10))}
 
 # Written by the code generator into every file it emits.
 GENERATED_MARKER = "DKB_RECOMP_" + "GENERATED_FROM_GAME_CODE"
